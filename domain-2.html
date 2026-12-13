@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Domain 2: Tool Design &amp; MCP Integration study notes and practice questions.">
+  <title>Domain 2 · Tool Design &amp; MCP Integration | AI Study Portal</title>
+  <link rel="stylesheet" href="portal-theme.css">
+  <script src="study-questions.js" defer></script>
+  <script src="domain-practice.js" defer></script>
+</head>
+<body class="guide-page domain-page domain-2">
+  <div class="topbar">
+    <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
+    <nav class="dtabs" aria-label="Study navigation">
+      <a href="index.html">All domains</a>
+      <a href="quick-revision.html">Quick revision</a>
+      <a href="practice-test.html">Mock exam</a>
+    </nav>
+  </div>
+  <header class="domain-banner">
+    <a class="portal-back" href="index.html">← AI Study Portal</a>
+    <div class="tag">Domain 2 · CCAR-F</div>
+    <h1>Tool Design &amp; MCP Integration</h1>
+    <p>Weight: 18% (about 11 of 60 items). This domain covers how Claude sees and uses tools. It tests descriptions as the main way Claude selects a tool, structured error responses ( isError and the error categories), the right number of tools per agent and tool_choice , MCP server scopes and tools vs resources, and the built-in tools (Read, Write, Edit, Bash, Grep, Glob).</p>
+    <span class="pill">5 lessons · <a href="#dq2">20 practice questions</a></span>
+  </header>
+  <main class="wrap">
+    <div class="layout">
+      <nav class="domain-index" aria-label="On this page">
+        <h3 class="index-title">On this page</h3>
+        <div class="section-index" id="section-index"></div>
+        <div class="section-index-extra">
+          <a href="quick-revision.html#terms-d2" data-section-link="terms-d2"><span class="n">11</span><span>Key distinctions</span></a>
+          <a href="#dq2" data-section-link="dq2"><span class="n">12</span><span>Quick quiz</span></a>
+        </div>
+        <div class="tasks" aria-label="Domain lessons">
+          <a href="#t2-1" aria-label="2.1 — Tool Interface Design">2.1</a>
+<a href="#t2-2" aria-label="2.2 — Structured Error Responses">2.2</a>
+<a href="#t2-3" aria-label="2.3 — Tool Distribution &amp; Tool Choice">2.3</a>
+<a href="#t2-4" aria-label="2.4 — MCP Server Integration">2.4</a>
+<a href="#t2-5" aria-label="2.5 — Built-in Tools">2.5</a>
+        </div>
+      </nav>
+      <article>
+        <section class="card domhead" id="d2"><div class="tag">Domain 2</div><p><strong>Weight: 18% (about 11 of 60 items).</strong> This domain covers how Claude sees and uses tools. It tests descriptions as the main way Claude selects a tool, structured error responses (<code>isError</code> and the error categories), the right number of tools per agent and <code>tool_choice</code>, MCP server scopes and tools vs resources, and the built-in tools (Read, Write, Edit, Bash, Grep, Glob).</p>
+<p>Tasks: <a href="domain-2.html#t2-1">2.1 Tool schema design</a> · <a href="domain-2.html#t2-2">2.2 Structured error responses</a> · <a href="domain-2.html#t2-3">2.3 Tool distribution &amp; choice</a> · <a href="domain-2.html#t2-4">2.4 MCP server integration</a> · <a href="domain-2.html#t2-5">2.5 Built-in tools</a> · <a href="domain-2.html#dq2">Domain 2 questions</a></p></section>
+        <section class="chapter" id="t2-1">
+  <div class="tag">Domain 2 · Task 2.1</div>
+  <h2>2.1 — Tool Interface Design</h2>
+
+  <h3 id="t2-1-s1">Key points</h3>
+  <ul>
+    <li>A <strong>tool</strong> is a callable function exposed to the agent, made up of a <strong>name</strong> and a natural-language <strong>description</strong>.</li>
+    <li>The model picks a tool mainly by reading the descriptions. Descriptions are <strong>the primary selection mechanism</strong>, not optional metadata.</li>
+    <li><strong>Minimal descriptions</strong> (one vague line such as "Retrieves customer information") leave the model unable to tell overlapping tools apart, so it <strong>misroutes</strong>.</li>
+    <li>A production-grade description covers <strong>five elements</strong>: purpose, inputs (types, formats, constraints, required vs optional), example queries, edge cases/limitations, and explicit <strong>boundaries</strong> against sibling tools ("do NOT use for X, use Y").</li>
+    <li><strong>Tool splitting</strong>: a broad, generic tool (e.g. <code>manage_order</code>, <code>analyze_document</code>) fits too many requests, so split it into narrow tools with clear input/output <strong>contracts</strong>.</li>
+    <li><strong>Tool renaming</strong>: similar names (<code>get_info</code> / <code>get_details</code>) can be fixed at the interface by renaming them and rewriting their descriptions, without changing the implementation.</li>
+    <li><strong>System prompt interactions</strong>: keyword-heavy instructions (e.g. "always check customer details first") can create tool associations that <strong>override</strong> good descriptions. Re-check the prompt after every description change.</li>
+    <li>The exam prefers <strong>low-effort, high-impact first steps</strong>: better descriptions before routing classifiers, scoped access before full access, community servers before custom builds.</li>
+    <li><strong>Diagnose first</strong>: descriptions are the fix when a manageable toolset has two tools that look alike. They are <strong>not</strong> the fix when the toolset is simply too big (the guide contrasts <strong>18 tools vs 4–5</strong>; see 2.3).</li>
+  </ul>
+
+  <h3 id="t2-1-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Tool description</td><td>Plain-language text the model reads to decide whether and when to call the tool.</td></tr>
+      <tr><td>Misrouting</td><td>The model calls the wrong tool because two descriptions both seem to fit the request.</td></tr>
+      <tr><td>Boundary statement</td><td>A line saying when <em>not</em> to use the tool and which sibling tool to use instead.</td></tr>
+      <tr><td>Input/output contract</td><td>A clear statement of what a tool accepts and what it returns.</td></tr>
+      <tr><td>Tool splitting</td><td>Replacing one broad tool with several purpose-specific tools.</td></tr>
+      <tr><td>Tool renaming</td><td>Giving confusingly similar tools distinct, self-explanatory names. Only the interface changes.</td></tr>
+      <tr><td>Few-shot examples</td><td>Input/output pairs added to the prompt. They cost tokens and treat the symptom, not the cause, of misrouting.</td></tr>
+      <tr><td>Routing classifier</td><td>Pre-processing code that picks a tool from keywords before the model runs. Too heavy as a first fix, and it bypasses the model's language understanding.</td></tr>
+      <tr><td>Tool consolidation</td><td>Merging similar tools into one. A valid long-term option, but more effort than rewriting descriptions.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-1-s3">How it works</h3>
+  <ol>
+    <li>Observe the misrouting (e.g. order questions going to <code>get_customer</code>).</li>
+    <li><strong>Count the tools.</strong> If the toolset is small and two tools overlap, the description is the cause. If the toolset is large, go to 2.3 (distribution or consolidation).</li>
+    <li>Rewrite each overlapping description with the five elements, including identifier formats and "do NOT use for…" boundaries.</li>
+    <li>Rename tools if the names themselves are ambiguous. Split any generic tool into narrow ones.</li>
+    <li>Re-read the system prompt for keyword instructions that point at one tool, and reword them.</li>
+    <li>Measure selection accuracy before and after on the same queries.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Candidate fix</th><th>Exam verdict as a first step</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Expand descriptions</td><td><strong>Correct</strong></td><td>Low effort, large effect, and it fixes the root cause.</td></tr>
+      <tr><td>Few-shot examples</td><td>Wrong</td><td>Extra tokens. Treats the symptom and leaves the cause.</td></tr>
+      <tr><td>Keyword routing classifier</td><td>Wrong</td><td>Over-engineered, bypasses the model's understanding, adds infrastructure.</td></tr>
+      <tr><td>Consolidate into one tool</td><td>Wrong (first step)</td><td>Valid long-term, but costs much more effort.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-1-s4">Practical example</h3>
+  <div class="ex">
+    <p>A bookshop assistant has <code>find_member</code> ("Gets member data") and <code>track_parcel</code> ("Gets shipping data"). Questions like "has my parcel left yet?" sometimes reach <code>find_member</code>. Rewritten:</p>
+<pre><code>find_member: "Finds a loyalty member by email or member number (M-000000).
+  Returns name, contact details and membership tier. Use it to confirm who
+  the customer is. Do NOT use it for delivery questions; use track_parcel."
+track_parcel: "Gets delivery status by parcel code (P12345678) or order
+  reference. Returns carrier, current status and expected date. Use it when
+  the customer asks where an order is. Do NOT use it to identify members."</code></pre>
+    <p>The system prompt line "Always look up the member first" is also reworded to "Confirm identity only when an action needs it", so it no longer pulls every query towards <code>find_member</code>.</p>
+  </div>
+
+  <h3 id="t2-1-s5">Important things to remember</h3>
+  <ul>
+    <li>The exam guide's sample question uses <code>get_customer</code> vs <code>lookup_order</code> with minimal descriptions. The answer is to expand the descriptions.</li>
+    <li>The guide's splitting example: <code>analyze_document</code> becomes <code>extract_data_points</code>, <code>summarize_content</code> and <code>verify_claim_against_source</code>.</li>
+    <li>The guide's renaming example: <code>analyze_content</code> becomes <code>extract_web_results</code>, with a web-specific description.</li>
+    <li>Good descriptions run to roughly 3–5 sentences and state accepted identifier formats.</li>
+    <li>A system prompt conflict is a subtle failure mode that the exam tests.</li>
+  </ul>
+
+  <h3 id="t2-1-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Adding few-shot examples to fix misrouting → costs tokens and leaves the vague descriptions in place → <strong>expand the descriptions</strong>.</li>
+      <li>Building a keyword routing layer first → over-engineered and bypasses the LLM → <strong>expand the descriptions</strong>.</li>
+      <li>Merging the two tools as the first move → valid later but expensive → <strong>descriptions first</strong>.</li>
+      <li>Updating descriptions but ignoring the system prompt → keyword instructions still override them → <strong>review and reword the prompt</strong>.</li>
+      <li>Rewriting descriptions for an 18-tool agent → the size of the toolset is the problem → <strong>reduce or redistribute the tools (2.3)</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-1-s7">Current state vs exam guide</h3>
+  <p>Anthropic's tool-search docs (checked October 2026) put the point where selection degrades at <strong>30–50 tools</strong>. <strong>For the exam, use the guide's 18 vs 4–5 framing.</strong></p>
+
+  <h3 id="t2-1-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Register two MCP tools with deliberately vague one-line descriptions.</li>
+    <li>Run 10 varied queries and log which tool is chosen. Expect 2–3 misroutes.</li>
+    <li>Rewrite both descriptions with all five elements (3–5 sentences, ID formats, boundary line).</li>
+    <li>Re-run the same 10 queries. The target is 9/10 or 10/10 correct, with a before/after comparison.</li>
+    <li>Audit the system prompt for keyword-sensitive phrases and rewrite them.</li>
+  </ol>
+
+  <h3 id="t2-1-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Descriptions drive tool selection, so treat them as part of the interface.</li>
+      <li>The five elements are purpose, inputs, examples, edge cases and boundaries.</li>
+      <li>Split generic tools and rename confusing ones at the interface level.</li>
+      <li>Check the system prompt for keyword conflicts after every description change.</li>
+      <li>Fix descriptions first, but only when the toolset is small enough for that to work.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-1-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Misrouting + minimal descriptions</strong> → expand descriptions</li>
+      <li><strong>Five elements</strong> → purpose · inputs · examples · edge cases · boundaries</li>
+      <li><strong>Few-shot</strong> → treats the symptom and costs tokens</li>
+      <li><strong>Routing classifier</strong> → over-engineered first step</li>
+      <li><strong>Consolidation</strong> → long-term option, not the first fix</li>
+      <li><strong>"Always check X" in the system prompt</strong> → hidden tool bias</li>
+      <li><strong>Generic tool</strong> → split into narrow contracts</li>
+      <li><strong>Too many tools</strong> → not a description problem</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t2-2">
+  <div class="tag">Domain 2 · Task 2.2</div>
+  <h2>2.2 — Structured Error Responses</h2>
+
+  <h3 id="t2-2-s1">Key points</h3>
+  <ul>
+    <li>When a tool fails, it should return a <strong>structured error</strong> that tells the agent the <strong>category</strong>, whether a <strong>retry</strong> can work, and <strong>how to recover</strong>.</li>
+    <li>MCP's <code>isError</code> flag marks a result as a failure, so the model reasons about recovery instead of treating the text as a normal answer.</li>
+    <li>A generic "Operation failed" gives the agent nothing to act on. It cannot tell what went wrong, whether to retry, or what to try instead.</li>
+    <li><strong>Two error layers</strong>:
+      <ul>
+        <li><strong>Protocol errors</strong> are JSON-RPC <code>error</code> objects (code + message, <strong>no result</strong>). Causes are an unknown tool name, a request that fails the <code>CallToolRequest</code> schema, or an internal server fault. The <strong>host</strong> receives them, and the model never sees a tool result because no tool ran. Fix these in the schema or client code, not in the agent's recovery loop.</li>
+        <li><strong>Tool execution errors</strong> are a normal <code>result</code> with <code>isError: true</code> and details in <code>content</code>. The tool ran but failed (downstream API error, bad data, business rule). The model reads the result and decides what to do next.</li>
+      </ul>
+    </li>
+    <li><code>errorCategory</code>, <code>isRetryable</code> and <code>description</code> are an <strong>application-level convention</strong>, not part of MCP. The MCP <code>CallToolResult</code> envelope defines only <code>content</code>, <code>structuredContent</code> and <code>isError</code>. Put the metadata in <code>structuredContent</code>.</li>
+    <li><strong>Four categories</strong>: <strong>transient</strong>, <strong>validation</strong>, <strong>business</strong> and <strong>permission</strong>. Each needs a different recovery.</li>
+    <li><code>isRetryable</code> answers one question: <em>would resending this exact call work?</em> It is true only for transient errors. <strong>false does not mean "give up"</strong>. It means something must change first.</li>
+    <li><strong>Access failure vs valid empty result</strong> is the key distinction in this domain. "Couldn't reach the source" is an error. "Reached it and found nothing" is a success.</li>
+    <li>In multi-agent systems, <strong>recover locally and propagate selectively</strong>. Subagents retry transient faults themselves and escalate only what they cannot resolve, with <strong>partial results and what was attempted</strong>.</li>
+  </ul>
+
+  <h3 id="t2-2-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td><code>isError</code></td><td>MCP result flag that tells the model the tool execution failed.</td></tr>
+      <tr><td>Protocol error</td><td>JSON-RPC error for a malformed call (e.g. code -32602, "Unknown tool"). No result object. It goes to the host.</td></tr>
+      <tr><td>Tool execution error</td><td>The tool ran but failed. Returned as a result with <code>isError: true</code>, and the model reasons about it.</td></tr>
+      <tr><td>Host</td><td>The LLM application that opens the connection to the MCP server.</td></tr>
+      <tr><td><code>structuredContent</code></td><td>The field in <code>CallToolResult</code> for machine-readable data such as error metadata.</td></tr>
+      <tr><td>Transient error</td><td>Timeout, service unavailable or rate limit. The request is valid, so retry after a delay.</td></tr>
+      <tr><td>Validation error</td><td>Bad format, missing field or out-of-range value. Correct the input and send a new call.</td></tr>
+      <tr><td>Business error</td><td>A valid request that breaks a policy (e.g. a refund over the limit). Don't retry. Take another path, usually escalation.</td></tr>
+      <tr><td>Permission error</td><td>The caller lacks access. Escalate or use a principal (account or identity) with the right access.</td></tr>
+      <tr><td>Access failure</td><td>The tool couldn't check the source (timeout, auth or outage). The data may exist.</td></tr>
+      <tr><td>Valid empty result</td><td>The query succeeded and nothing matched. <code>isError: false</code>, e.g. <code>resultCount: 0</code>. Don't retry.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-2-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Category</th><th>Examples</th><th>isRetryable</th><th>Recovery</th><th>Can the agent recover alone?</th></tr></thead>
+    <tbody>
+      <tr><td>transient</td><td>timeout, 503, rate limit</td><td>true</td><td>Resend the same call after a delay or backoff</td><td>Yes</td></tr>
+      <tr><td>validation</td><td>bad ID format, missing field</td><td>false</td><td>Fix the input and send a <em>new</em> call</td><td>Yes</td></tr>
+      <tr><td>business</td><td>refund over policy limit</td><td>false</td><td>Alternative workflow or escalate to a human, with a customer-friendly explanation</td><td>No</td></tr>
+      <tr><td>permission</td><td>access denied</td><td>false</td><td>Escalate or retry as a principal with access</td><td>No</td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li>Read <code>isRetryable</code> to decide whether to resend the call unchanged.</li>
+    <li>If it is false, read <code>errorCategory</code> to decide what to do instead (fix the input, take another path, or change the caller).</li>
+    <li>Use the <code>description</code> for the specifics (expected format, limit amount, who to escalate to).</li>
+  </ol>
+
+  <h3 id="t2-2-s4">Practical example</h3>
+  <div class="ex">
+    <p>An airline rebooking agent calls <code>search_bookings</code>. Two very different outcomes:</p>
+<pre><code>// Nothing matched: success, do not retry
+{ "isError": false,
+  "content": [{"type":"text","text":"No bookings found for reference QX7. Search completed."}],
+  "structuredContent": { "resultCount": 0 } }
+
+// Could not search: error, retry is reasonable
+{ "isError": true,
+  "content": [{"type":"text","text":"Booking store unreachable"}],
+  "structuredContent": { "errorCategory": "transient", "isRetryable": true,
+    "description": "Connection timed out after 5s; the query never ran." } }</code></pre>
+    <p>A subagent searching four fare sources retries a timed-out source a few times itself. If that source still fails, it reports to the coordinator: "3 of 4 sources answered, source 4 timed out after retries, partial results attached." It does <strong>not</strong> report an empty success, and it does <strong>not</strong> abort the whole workflow.</p>
+  </div>
+
+  <h3 id="t2-2-s5">Important things to remember</h3>
+  <ul>
+    <li>A protocol error means the call was built wrongly. Fix the schema or client.</li>
+    <li>Business errors are never resolved by retrying, because the same policy applies every time.</li>
+    <li>Validation is <code>isRetryable: false</code> even though the agent can fix it itself, because the same malformed call would fail again.</li>
+    <li>None of the three <code>false</code> categories means "abandon the task".</li>
+    <li>Two anti-patterns to avoid: <strong>silently suppressing errors</strong> (reporting a failure as an empty success) and <strong>killing the whole workflow</strong> over one failure.</li>
+    <li>Know the four category names and <code>isRetryable</code> by name. The exam guide uses them even though the MCP spec does not define them.</li>
+  </ul>
+
+  <h3 id="t2-2-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Retrying an empty result from a successful query → it will return the same empty result → <strong>accept "no results"</strong>.</li>
+      <li>Raising the retry limit or delaying escalation when a lookup returns empty → treats the symptom → <strong>make the tool distinguish an access failure from a valid empty result</strong>.</li>
+      <li>"Operation failed" with no metadata → the agent can't tell transient from policy errors → <strong>add errorCategory, isRetryable and description</strong>.</li>
+      <li>Treating a business error as retryable → it never succeeds → <strong>escalate or take another path</strong>.</li>
+      <li>Marking a validation error <code>isRetryable: true</code> because the agent can fix it → wrong, because the exact call won't work again → <strong>false, then correct the input</strong>.</li>
+      <li>Reading <code>isRetryable: false</code> as "stop" → <strong>it means "not this exact call again"</strong>.</li>
+      <li>A subagent returning an empty success after a failed search → hides the failure from the coordinator → <strong>return the failure type, the attempted query and partial results</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-2-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>The MCP spec 2026-07-28 classifies <strong>input validation errors</strong> (bad date format, out-of-range value) as <strong>tool execution errors</strong> with <code>isError: true</code>, so the model can fix its arguments. The 2025-06-18 version listed "Invalid arguments" as a protocol error.</li>
+    <li>Exam guide v1.0 gives <code>false</code> for business errors and assigns no value for validation. <code>false</code> for validation follows the wider convention (gRPC <code>INVALID_ARGUMENT</code> and AWS-style retry metadata are non-retryable). <strong>On the exam, validation is false.</strong></li>
+  </ul>
+
+  <h3 id="t2-2-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Build an MCP <code>customer_lookup</code> tool with a <code>failure_mode</code> parameter that simulates failures.</li>
+    <li>Return four error types (transient timeout, validation format, business refund-limit, permission denied), each with <code>isError: true</code>.</li>
+    <li>Each error carries exactly <code>errorCategory</code>, <code>isRetryable</code> and <code>description</code>.</li>
+    <li>Add a valid empty response (<code>isError: false</code>, <code>resultCount: 0</code>) that is clearly different from an access failure (transient, retryable).</li>
+    <li>Write an agent loop that branches on the category: retry transient errors up to 3 times with backoff, reformat input for validation, escalate business errors to a human, and request credentials for permission errors.</li>
+  </ol>
+
+  <h3 id="t2-2-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Structured metadata is what makes recovery intelligent.</li>
+      <li>Protocol errors and execution errors are different layers handled by different parties.</li>
+      <li>Only transient errors are retryable. Each of the other three has its own recovery path.</li>
+      <li>An empty result is not a failure, and a failure must never look like an empty result.</li>
+      <li>Subagents recover locally and escalate with context and partial results.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-2-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>isError: true</strong> → the tool ran and failed, and the model sees it</li>
+      <li><strong>JSON-RPC error</strong> → malformed call, the host sees it, fix the client or schema</li>
+      <li><strong>transient</strong> → retryable, back off and resend</li>
+      <li><strong>validation</strong> → not retryable, fix the input and send a new call</li>
+      <li><strong>business</strong> → never retry, escalate</li>
+      <li><strong>permission</strong> → escalate or use a different principal</li>
+      <li><strong>empty + isError: false</strong> → valid answer, don't retry</li>
+      <li><strong>isRetryable: false</strong> ≠ abandon the task</li>
+      <li><strong>Subagent</strong> → recover locally, propagate with partial results</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t2-3">
+  <div class="tag">Domain 2 · Task 2.3</div>
+  <h2>2.3 — Tool Distribution &amp; Tool Choice</h2>
+
+  <h3 id="t2-3-s1">Key points</h3>
+  <ul>
+    <li><strong>Tool selection</strong> is the model choosing a tool. <strong>Tool distribution</strong> is the architect deciding which agent holds which tools.</li>
+    <li><strong>Tool overload</strong>: the more tools an agent has, the less reliably it selects. The guide contrasts <strong>18 tools</strong> with <strong>4–5 per agent</strong>. That is an illustration, not a hard limit.</li>
+    <li><strong>Relevance matters as much as count.</strong> Tools outside an agent's role get misused. A synthesis agent with web search will run its own searches, duplicating work and wasting context.</li>
+    <li>The <strong>coordinator</strong> holds no domain tools, only orchestration tools (Agent, formerly Task, to spawn subagents, plus review and revision tools).</li>
+    <li><strong>Consolidate near-duplicates</strong>: many tools with the same shape (data in, an operation, data out) become one parameterised tool with an <code>enum</code>, e.g. <code>transform_data</code> with <code>transform_type</code>. Capability stays the same and the number of choices drops.</li>
+    <li>Moving tools to a <strong>second MCP server doesn't help</strong>. The client flattens every server's tools into one list (Claude Code names them <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>).</li>
+    <li><strong>Constrain generic tools</strong> (least privilege): replace <code>fetch_url</code> with <code>load_document</code>, which validates document URLs. This prevents misuse, clarifies purpose and reduces side effects.</li>
+    <li>Consolidation reduces <em>how many</em> tools an agent chooses between. Constraint reduces <em>what a tool can reach</em>. They don't conflict, and both can apply in one system.</li>
+    <li><strong>Scoped cross-role tools</strong>: routing frequent simple requests through the coordinator adds 2–3 round trips and can add 40% or more latency. Give the agent a narrow version of the capability and keep complex cases on the coordinator path.</li>
+    <li><strong>tool_choice</strong> has three modes: <code>"auto"</code> (default, the model may answer in text), <code>"any"</code> (the model must call some tool) and forced <code>{"type":"tool","name":…}</code> (the model must call that tool).</li>
+  </ul>
+
+  <h3 id="t2-3-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Tool distribution</td><td>Assigning tools to agents in a multi-agent design.</td></tr>
+      <tr><td>Tool overload</td><td>Selection degrades as the toolset grows, because each extra tool adds decision complexity.</td></tr>
+      <tr><td>Parameterised tool</td><td>One tool whose argument (often an enum) selects the operation, replacing many near-identical tools.</td></tr>
+      <tr><td>Least privilege (tools)</td><td>Each tool can do exactly what the agent needs and nothing more.</td></tr>
+      <tr><td>Scoped cross-role tool</td><td>A restricted version of another role's capability, given directly to an agent for frequent simple cases.</td></tr>
+      <tr><td>Round trip</td><td>One message sent and its reply received.</td></tr>
+      <tr><td><code>strict: true</code></td><td>Strict tool use. The API constrains tool inputs to match the schema exactly.</td></tr>
+      <tr><td><code>additionalProperties: false</code></td><td>The call may not include any field the schema doesn't list.</td></tr>
+      <tr><td><code>tool_choice: auto</code></td><td>The model decides between calling a tool and replying in text.</td></tr>
+      <tr><td><code>tool_choice: any</code></td><td>The model must call a tool but chooses which one. This guarantees structured output from one of several schemas.</td></tr>
+      <tr><td>Forced selection</td><td><code>{"type":"tool","name":"X"}</code>. The model must call X, which enforces a mandatory first step.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-3-s3">How it works</h3>
+  <table>
+    <thead><tr><th>The tools are…</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Few, but two read alike</td><td>Sharpen the descriptions (2.1)</td></tr>
+      <tr><td>Many, doing different jobs (query, transform, export)</td><td>Split by role into small sets</td></tr>
+      <tr><td>Many variations of one job with a shared shape</td><td>Consolidate into one parameterised tool</td></tr>
+      <tr><td>More powerful than the agent should be</td><td>Constrain them (e.g. <code>load_document</code>)</td></tr>
+      <tr><td>Needed occasionally from another role, mostly simple</td><td>Scoped cross-role tool, with complex cases through the coordinator</td></tr>
+    </tbody>
+  </table>
+  <table>
+    <thead><tr><th>tool_choice</th><th>Behaviour</th><th>Use when</th></tr></thead>
+    <tbody>
+      <tr><td><code>{"type":"auto"}</code></td><td>Tool call or text</td><td>General operation where a conversational reply is sometimes right</td></tr>
+      <tr><td><code>{"type":"any"}</code></td><td>Must call one of the tools</td><td>Guaranteed structured output when the right schema is unknown (e.g. paper, news or government-report extractors)</td></tr>
+      <tr><td><code>{"type":"tool","name":"extract_metadata"}</code></td><td>Must call that tool</td><td>Enforce ordering, e.g. metadata before enrichment. Later turns switch back to <code>auto</code></td></tr>
+    </tbody>
+  </table>
+  <p><strong>Schema limits with strict tool use:</strong> it supports <code>enum</code>, <code>pattern</code> and array <code>minItems</code> of 0 or 1. It rejects <code>maxItems</code>, <code>maxLength</code>, <code>minimum</code> and <code>maximum</code> with a 400 error. So "one claim per call" is a single string field, not an array with maxItems 1. Limits the schema can't express (e.g. checks per report) belong in the tool's code.</p>
+
+  <h3 id="t2-3-s4">Practical example</h3>
+  <div class="ex">
+    <p>A legal-research system: a drafting agent checks a citation's year or court in almost every paragraph. Instead of asking the coordinator each time, it gets:</p>
+<pre><code>{ "name": "check_citation",
+  "description": "Confirm one simple detail (year, court, party name) of one
+    citation against a case already retrieved. For anything needing new
+    research or several sources, ask the coordinator.",
+  "strict": true,
+  "input_schema": { "type": "object",
+    "properties": {
+      "detail":  { "type": "string" },
+      "case_id": { "type": "string", "pattern": "^CASE-[0-9]{5}$" } },
+    "required": ["detail", "case_id"],
+    "additionalProperties": false } }</code></pre>
+    <p>The schema has no query or URL field, so the drafting agent cannot use the tool to run its own research. Complex checks still go through the coordinator to the research agent.</p>
+  </div>
+
+  <h3 id="t2-3-s5">Important things to remember</h3>
+  <ul>
+    <li>Research system example: Web Search (search_web, fetch_page, extract_links, save_snippet), Document Analysis (extract_metadata, extract_data_points, summarize_content, verify_claim), Synthesis (compile_report, scoped verify_fact, format_citation, assess_coverage), Coordinator (Agent, review_output, request_revision).</li>
+    <li>Statistics example: 3 query tools and 19 transforms become 3 queries and <code>transform_data</code>, so 22 tools become 4 with nothing lost.</li>
+    <li>Splitting 19 same-shaped transforms into their own agent just recreates the overload problem.</li>
+    <li>The guide's sample Q9: 85% of verifications are simple, so the scoped <code>verify_fact</code> is the answer and the other 15% still go via the coordinator. The rationale is least privilege.</li>
+    <li>With a 22-tool set, rewriting descriptions does not fix selection. <strong>Count the tools before choosing the fix.</strong></li>
+  </ul>
+
+  <h3 id="t2-3-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Routing every simple check through the coordinator → 2–3 extra hops and about 40% latency → <strong>scoped cross-role tool</strong>.</li>
+      <li>Removing verification, caching at the coordinator, or adding coordinator parallelism → doesn't remove the hops or drops a requirement → <strong>scoped tool</strong>.</li>
+      <li>Using <code>auto</code> when output must be structured → the model may answer in text → <strong>any</strong> (or forced).</li>
+      <li>One agent with 18 tools → unreliable selection → <strong>split by role into small sets</strong>.</li>
+      <li>Sharper descriptions for a huge toolset → the size is the problem → <strong>split or consolidate</strong>.</li>
+      <li>A generic <code>fetch_url</code> for a document agent → misuse risk → <strong>constrained load_document</strong>.</li>
+      <li>Moving tools to another MCP server → still one flat list → <strong>actually reduce the count</strong>.</li>
+      <li>Thinking consolidation breaks least privilege → it adds no capability → <strong>both apply</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-3-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Docs (November 2026): Claude Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1 reject <code>{"type":"any"}</code> and <code>{"type":"tool"}</code> with a 400 error. Manual extended thinking rejects both on any model. The documented route there is <code>auto</code> plus strict tool use, with the prompt steering which tool is picked. <strong>On the exam, answer with "any" and forced selection.</strong></li>
+    <li>Tool-search docs place the degradation point at 30–50 tools. <strong>On the exam, use 18 vs 4–5.</strong></li>
+  </ul>
+
+  <h3 id="t2-3-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Define three roles (web search, document analysis, synthesis), each with a small, role-scoped toolset and no overlap.</li>
+    <li>Add a scoped <code>verify_fact</code> to synthesis whose description limits it to simple single-source checks and escalates the rest.</li>
+    <li>Force <code>extract_metadata</code> on the analysis agent's first call (<code>type: tool</code>), then switch to <code>auto</code>.</li>
+    <li>Replace <code>fetch_url</code> with <code>load_document</code>, which validates extensions or trusted domains and rejects other URLs with a clear error.</li>
+    <li>Run an end-to-end query and confirm from the log that no agent calls a tool outside its set.</li>
+  </ol>
+
+  <h3 id="t2-3-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Give each agent few tools, all relevant to its role.</li>
+      <li>Diagnose the problem and pick the matching fix: describe, split, consolidate or constrain.</li>
+      <li>Scoped cross-role tools remove coordinator round trips for simple, frequent work.</li>
+      <li>Use <code>any</code> to guarantee a tool call, forced selection for a specific step, and <code>auto</code> for flexibility.</li>
+      <li>Enforce scope in the schema. Strict tool use has limited keyword support.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-3-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>18 tools</strong> → split to 4–5 per role</li>
+      <li><strong>Same-shape tools</strong> → one tool with an enum</li>
+      <li><strong>fetch_url</strong> → load_document (least privilege)</li>
+      <li><strong>85% simple lookups</strong> → scoped verify_fact</li>
+      <li><strong>Must output structured data, schema unknown</strong> → tool_choice any</li>
+      <li><strong>Mandatory first step</strong> → forced tool, then auto</li>
+      <li><strong>Second MCP server</strong> → same flat list, no fix</li>
+      <li><strong>strict: true</strong> → no maxItems, maxLength, minimum or maximum</li>
+      <li><strong>additionalProperties: false</strong> → no extra fields</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t2-4">
+  <div class="tag">Domain 2 · Task 2.4</div>
+  <h2>2.4 — MCP Server Integration</h2>
+
+  <h3 id="t2-4-s1">Key points</h3>
+  <ul>
+    <li>An <strong>MCP server</strong> connects Claude to an external system (database, API, dev tool, issue tracker).</li>
+    <li><strong>Two configuration levels</strong> (exam answer):
+      <ul>
+        <li><strong>Project: <code>.mcp.json</code></strong> at the repo root. It is version-controlled and shared with everyone who clones, so use it for <strong>team-wide</strong> servers (Jira, GitHub, internal APIs).</li>
+        <li><strong>User: <code>~/.claude.json</code></strong> in the home directory. It is personal, not version-controlled and not shared, so use it for <strong>experimental or personal</strong> servers.</li>
+      </ul>
+    </li>
+    <li>Entry forms: a <strong>remote</strong> server has <code>"type": "http"</code> and <code>url</code>. A <strong>local</strong> server has <code>command</code> and <code>args</code> and talks over <strong>stdio</strong>. A <code>url</code> without <code>type</code> is read as stdio, skipped, and flagged with a warning.</li>
+    <li>Tools from <strong>all</strong> configured servers (project and user) are <strong>discovered at connection time and available simultaneously</strong>, with no manual activation.</li>
+    <li><strong>Env var expansion</strong> in <code>.mcp.json</code>: <code>${VAR}</code> references the variable name, never the secret. <code>${VAR:-default}</code> falls back to the default when VAR is unset, e.g. <code>${WORKSPACE_ROOT:-.}</code>.</li>
+    <li><strong>MCP resources</strong> expose a <strong>content catalogue up front</strong> (issue summaries, docs tables of contents, DB schemas), so the agent avoids exploratory calls like list_tables followed by describe_table for every table. Resources show what data exists. Tools act on it.</li>
+    <li><strong>Build vs use</strong>: use maintained <strong>community servers</strong> for standard integrations (Jira, GitHub, Slack, Linear, Notion). Build custom only for team-specific workflows, embedded business logic, or proprietary systems with no community server.</li>
+    <li><strong>MCP tool descriptions must compete with built-ins</strong>. Built-ins like Grep have rich descriptions, so a sparsely described MCP tool loses even when it is more capable. Fix this by describing capabilities, outputs and when to prefer the tool.</li>
+  </ul>
+
+  <h3 id="t2-4-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td><code>.mcp.json</code></td><td>Project-scoped MCP config at the repo root. It is committed and shared.</td></tr>
+      <tr><td><code>~/.claude.json</code></td><td>User-scoped personal MCP config. It is not committed.</td></tr>
+      <tr><td><code>mcpServers</code></td><td>The top-level object that lists the server entries.</td></tr>
+      <tr><td>stdio server</td><td>A local process started by <code>command</code>/<code>args</code> that communicates over standard input and output.</td></tr>
+      <tr><td>http server</td><td>A remote server declared with <code>"type": "http"</code> and a <code>url</code>.</td></tr>
+      <tr><td><code>npx</code></td><td>A command that downloads and runs a package (used for local servers).</td></tr>
+      <tr><td><code>${VAR}</code> / <code>${VAR:-default}</code></td><td>Environment variable expansion, without and with a fallback value.</td></tr>
+      <tr><td>MCP resource</td><td>A catalogue of data that the server lists (e.g. at <code>db://schema/main</code>) with a name, description and mimeType.</td></tr>
+      <tr><td>Community server</td><td>A maintained, tested MCP server built by others for a standard integration.</td></tr>
+      <tr><td>Semantic / AST-aware search</td><td>Search by meaning, using an index of the parsed code structure (abstract syntax tree).</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-4-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Need</th><th>Where / what</th></tr></thead>
+    <tbody>
+      <tr><td>Whole team needs the server</td><td><code>.mcp.json</code> (project)</td></tr>
+      <tr><td>Just me, trialling a server</td><td><code>~/.claude.json</code> (user)</td></tr>
+      <tr><td>Credentials in shared config</td><td><code>${TOKEN}</code>, with each developer setting the value in a shell profile, .env file or secrets manager</td></tr>
+      <tr><td>Standard SaaS integration</td><td>Evaluate community servers first</td></tr>
+      <tr><td>Proprietary or internal system with no community server, or custom logic</td><td>Build a custom server</td></tr>
+      <tr><td>Agent wastes calls discovering data</td><td>Expose an MCP resource</td></tr>
+      <tr><td>Agent ignores a better MCP tool in favour of Grep</td><td>Enrich the MCP tool's description</td></tr>
+    </tbody>
+  </table>
+  <p>Benefits of <code>${VAR}</code>: the file is safe to commit, each developer uses their own credentials, token rotation needs no config change, and no secrets end up in repo history.</p>
+
+  <h3 id="t2-4-s4">Practical example</h3>
+  <div class="ex">
+    <p>A logistics firm's developers all need GitHub and their internal shipment database. One developer wants to try a diagramming server.</p>
+<pre><code>// .mcp.json  (committed)
+{ "mcpServers": {
+    "github":    { "type": "http", "url": "&lt;github-remote-mcp-endpoint&gt;",
+                   "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" } },
+    "shipments": { "command": "node", "args": ["tools/shipments-mcp.js"],
+                   "env": { "SHIP_DB_URL": "${SHIP_DB_URL}" } } } }</code></pre>
+    <p>The diagramming trial goes in that developer's <code>~/.claude.json</code>. The shipments server is custom because it is proprietary and has no community equivalent. Its schema is exposed as a resource so Claude doesn't probe every table.</p>
+  </div>
+
+  <h3 id="t2-4-s5">Important things to remember</h3>
+  <ul>
+    <li>A private repo is <strong>not</strong> a secret store. Every clone and fork carries the token in history.</li>
+    <li>The exam always favours "evaluate community servers first" for standard integrations. "Build custom" is right only when the scenario states needs that community servers can't meet.</li>
+    <li>To make an agent use an MCP tool, don't add prompt rules or remove built-ins. Improve the description.</li>
+    <li>Example of a rich description: semantic, AST-aware search that returns functions and classes with file path, line numbers and surrounding code, and should be used instead of Grep when searching by intent.</li>
+  </ul>
+
+  <h3 id="t2-4-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Building a custom Jira server → community servers exist → <strong>evaluate community first</strong>.</li>
+      <li>Putting team servers in <code>~/.claude.json</code> → not shared → <strong>.mcp.json</strong>.</li>
+      <li>Hard-coding a token because the repo is private → it leaks via history and forks → <strong>${GITHUB_TOKEN}</strong>.</li>
+      <li>Calling the REST API from Bash instead of MCP → loses the shared tool integration → <strong>use an MCP server</strong>.</li>
+      <li>A system-prompt rule or removing Grep to force the MCP tool → unreliable and breaks other work → <strong>richer description</strong>.</li>
+      <li>Expecting a missing env var to fail loudly → Claude Code warns and continues → <strong>verify tokens are set</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-4-s7">Current state vs exam guide</h3>
+  <ul>
+    <li><strong>Scopes</strong>: current docs list three, <strong>local</strong> (default), project and user, selected with <code>-s</code>/<code>--scope</code>. <code>~/.claude.json</code> holds the local and user entries. <strong>Exam: two levels, project and user.</strong></li>
+    <li><strong>Discovery</strong>: Claude Code now uses <strong>tool search</strong> by default. Only tool names and server instructions load at session start, and full definitions load on demand. All tools remain available and extra servers cost little context. <strong>Exam: all tools are discovered at connection and available simultaneously.</strong></li>
+    <li>Claude Code truncates tool descriptions over a length limit, so put critical details at the start.</li>
+    <li>An unset variable with no default doesn't stop config loading. Claude Code warns and continues.</li>
+    <li><strong>Resources</strong>: the MCP spec says they are <strong>application-driven</strong>. The client or host decides when to attach them to context. Claude Code surfaces them through <code>@server:resource</code> mentions and a resource-listing tool. <strong>Exam: resources expose a catalogue up front.</strong></li>
+  </ul>
+
+  <h3 id="t2-4-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Create <code>.mcp.json</code> at the repo root with an official server (e.g. the GitHub remote endpoint). Remote entries need <code>type: http</code> and <code>url</code>.</li>
+    <li>Put <code>${GITHUB_TOKEN}</code> in the headers and confirm with <code>git diff</code> that no secret is staged.</li>
+    <li>Add a personal server to <code>~/.claude.json</code>, outside the repo.</li>
+    <li>Expose a schema or docs catalogue as a resource (URI such as <code>db://schema/main</code>, with name, description and mimeType).</li>
+    <li>Rewrite MCP tool descriptions to 3–5 sentences, including how they compare with built-ins like Grep.</li>
+  </ol>
+
+  <h3 id="t2-4-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Shared config goes in <code>.mcp.json</code>. Personal config goes in <code>~/.claude.json</code>.</li>
+      <li>Reference secrets by <code>${VAR}</code> and never commit values.</li>
+      <li>Use community servers first and build only for real team-specific needs.</li>
+      <li>Resources cut exploratory tool calls.</li>
+      <li>MCP tools need rich descriptions to beat built-ins.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-4-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Team server</strong> → .mcp.json (repo root, committed)</li>
+      <li><strong>Personal or trial server</strong> → ~/.claude.json</li>
+      <li><strong>Token</strong> → ${GITHUB_TOKEN}, never the literal value</li>
+      <li><strong>${VAR:-default}</strong> → fallback when unset</li>
+      <li><strong>url without type</strong> → treated as stdio and skipped</li>
+      <li><strong>Jira, GitHub, Slack</strong> → community server first</li>
+      <li><strong>list_tables + describe_table spam</strong> → schema resource</li>
+      <li><strong>Agent prefers Grep</strong> → enrich the MCP description</li>
+      <li><strong>Discovery</strong> → all servers' tools at connection time</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t2-5">
+  <div class="tag">Domain 2 · Task 2.5</div>
+  <h2>2.5 — Built-in Tools</h2>
+
+  <h3 id="t2-5-s1">Key points</h3>
+  <ul>
+    <li>Claude usually picks Claude Code's tools itself. <strong>You</strong> name them when configuring (permission rules, <code>--allowedTools</code>), so you must know each tool's job.</li>
+    <li>The six built-ins in the exam guide: <strong>Read</strong> (load a whole file), <strong>Write</strong> (save a whole file), <strong>Edit</strong> (replace exact text), <strong>Bash</strong> (shell commands), <strong>Grep</strong> (search file <em>contents</em>) and <strong>Glob</strong> (match file <em>paths</em>).</li>
+    <li>Every file read costs context tokens, so the wrong tool wastes time, tokens or both.</li>
+    <li><strong>Grep vs Glob</strong>: Grep finds callers, error strings, imports and assignments. Glob finds files by name, extension or directory (tests, configs, all <code>.ts</code> in a folder). Glob <strong>cannot</strong> find callers, because a path says nothing about contents.</li>
+    <li><strong>Edit</strong> is the default for changes. It needs a <strong>unique anchor</strong> (<code>old_string</code>). A non-unique match fails, and that failure is a deliberate safety mechanism.</li>
+    <li>Exam fallback when Edit can't find a unique anchor: <strong>Read + Write</strong>. It always works but costs the whole file's tokens, so never use it by default.</li>
+    <li><strong>Incremental discovery</strong>: never read the whole codebase up front. Grep for entry points, Read the relevant files and follow their imports, Grep again for new names, and read only what is justified.</li>
+    <li><strong>Wrappers and barrel files</strong>: consumers importing a re-exported name (e.g. <code>submitOrder</code> from <code>utils/index.ts</code>) never contain the original name. Read the defining or barrel file, then Grep each exported name and the barrel's module name.</li>
+    <li><strong>Deprecated function + its tests</strong>: Grep for the function to find callers, Glob for sibling test files by naming convention, then Grep for wrapper names. Starting with Glob is wrong.</li>
+  </ul>
+
+  <h3 id="t2-5-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Read</td><td>Loads a file's full contents into context.</td></tr>
+      <tr><td>Write</td><td>Writes a complete file (creating or overwriting it).</td></tr>
+      <tr><td>Edit</td><td>Replaces one exact, unique piece of text (<code>old_string</code> becomes <code>new_string</code>).</td></tr>
+      <tr><td>Bash</td><td>Runs shell commands.</td></tr>
+      <tr><td>Grep</td><td>Searches inside files for a text or regex pattern.</td></tr>
+      <tr><td>Glob</td><td>Matches file paths by pattern, e.g. <code>**/*.test.tsx</code>.</td></tr>
+      <tr><td>Anchor</td><td>The exact text Edit looks for. It must occur exactly once.</td></tr>
+      <tr><td><code>replace_all: true</code></td><td>Edit option that changes every occurrence in one atomic operation.</td></tr>
+      <tr><td>Entry point</td><td>The place in the code where an investigation starts (a function name, class or error message).</td></tr>
+      <tr><td>Wrapper</td><td>A function that calls the original under a new name.</td></tr>
+      <tr><td>Barrel file</td><td>A file that only re-exports other modules (e.g. <code>index.ts</code>), possibly renaming them.</td></tr>
+      <tr><td>Sibling test file</td><td>The test file paired with a source file by naming convention (<code>Foo.ts</code> and <code>Foo.test.tsx</code>).</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t2-5-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Job</th><th>Tool</th></tr></thead>
+    <tbody>
+      <tr><td>Who calls <code>fn()</code>? Where is this error message? Who imports module X?</td><td>Grep</td></tr>
+      <tr><td>All test files, config files, <code>.ts</code> files under a directory</td><td>Glob</td></tr>
+      <tr><td>A small targeted change</td><td>Edit</td></tr>
+      <tr><td>Edit anchor not unique (exam answer)</td><td>Read + Write</td></tr>
+      <tr><td>Understand a file's structure and imports</td><td>Read (only after Grep justified it)</td></tr>
+      <tr><td>Run tests, builds, git</td><td>Bash</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Incremental discovery:</strong></p>
+  <ol>
+    <li>Grep for the entry point (function, class or error text).</li>
+    <li>Read the files Grep found and follow their imports.</li>
+    <li>Grep again for any new names (wrappers, re-exports) to find all consumers.</li>
+    <li>Read only what a previous step gave you a reason to read.</li>
+  </ol>
+  <p><strong>Edit order in real work:</strong> shortest likely-unique anchor, then widen <code>old_string</code> if it isn't unique, or use <code>replace_all</code> if every occurrence should change, then Read + Write if nothing else identifies the text. <strong>Exam order:</strong> Edit, then Read + Write.</p>
+
+  <h3 id="t2-5-s4">Practical example</h3>
+  <div class="ex">
+    <p>A ticketing app deprecates <code>legacyCharge()</code>, defined in <code>payments.ts</code>. <code>billing/index.ts</code> re-exports it as <code>chargeCard</code>.</p>
+<pre><code>Grep  "legacyCharge"            -&gt; payments.ts, billing/index.ts, Checkout.ts
+Read  billing/index.ts          -&gt; export { legacyCharge as chargeCard }
+Grep  "chargeCard"              -&gt; Subscriptions.ts, Refunds.ts
+Glob  "**/Checkout.test.*"      -&gt; Checkout.test.tsx
+Glob  "**/Subscriptions.test.*" -&gt; Subscriptions.test.tsx
+Edit  old_string "legacyCharge(amount)" ...  (fails: 3 matches)
+      exam answer: Read + Write | real work: widen old_string first</code></pre>
+  </div>
+
+  <h3 id="t2-5-s5">Important things to remember</h3>
+  <ul>
+    <li>Grep <em>can</em> technically find a filename mentioned inside another file, but for paths the expected answer is Glob.</li>
+    <li>A test that reaches a function through its source module may never contain the function's name. Glob finds it by path, and Grep would miss it.</li>
+    <li>Reading 200 files up front fills the context window with mostly irrelevant code.</li>
+    <li>Exam guide wording: Read + Write is the fallback "when Edit cannot find unique anchor text".</li>
+    <li>If widening can never make the anchor unique and only one occurrence should change, <code>replace_all</code> is wrong too, so use Read + Write.</li>
+    <li>Even without Bash (e.g. settings deny it), Grep and Glob do the caller-and-test search.</li>
+  </ul>
+
+  <h3 id="t2-5-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Glob to find function callers → paths carry no content → <strong>Grep</strong>.</li>
+      <li>Grep to find files by extension or name → works, but it's the wrong tool → <strong>Glob</strong>.</li>
+      <li>Reading every source file first → wastes context → <strong>Grep entry points, then Read incrementally</strong>.</li>
+      <li>Read + Write for every modification → loads whole files → <strong>Edit first</strong>, with Read + Write as the fallback.</li>
+      <li>A single Grep for the original name when there are re-exports → misses consumers that use the new name → <strong>Read the barrel or wrapper, then Grep each new name</strong>.</li>
+      <li>Starting a deprecated-function search with Glob → <strong>Grep, then Glob</strong>, plus a second Grep for wrappers.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-5-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Edit docs (October 2026): on a non-unique match, widen <code>old_string</code> or set <code>replace_all: true</code>. Both are cheap. <strong>Exam answer: Read + Write.</strong></li>
+    <li>Tools reference (October 2026): on macOS, Linux and WSL, Claude Code leaves Glob and Grep out of the default tool set and searches with <code>find</code>/<code>grep</code> via Bash. Naming them in <code>--tools</code> or <code>--allowedTools</code> restores them. <strong>Exam: treat Grep and Glob as built-ins.</strong></li>
+  </ul>
+
+  <h3 id="t2-5-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Grep for all callers of a deprecated function. Expect a path, line number and matching line for each hit.</li>
+    <li>Glob for matching test files (e.g. <code>**/*.test.tsx</code>) that pair with those callers.</li>
+    <li>Read each caller to see how the function is called and whether it comes through a wrapper.</li>
+    <li>Edit each call site to the new API.</li>
+    <li>When Edit reports multiple matches, widen the anchor (or use <code>replace_all</code> deliberately). Use Read + Write only if neither works, and remember the exam answer is Read + Write.</li>
+  </ol>
+
+  <h3 id="t2-5-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Grep searches contents and Glob matches paths. This is the most tested distinction.</li>
+      <li>Edit is the default. Read + Write is the fallback, not the norm.</li>
+      <li>Explore incrementally from entry points and never read everything up front.</li>
+      <li>Follow wrappers and barrel files with extra Greps for the new names.</li>
+      <li>Deprecated-function tasks: Grep, then Glob, then Grep for wrappers.</li>
+    </ul>
+  </div>
+
+  <h3 id="t2-5-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Find callers</strong> → Grep</li>
+      <li><strong>Find test or config files</strong> → Glob</li>
+      <li><strong>Change one line</strong> → Edit</li>
+      <li><strong>Edit anchor not unique (exam)</strong> → Read + Write</li>
+      <li><strong>Real work</strong> → widen old_string or use replace_all first</li>
+      <li><strong>Start of an investigation</strong> → Grep for the entry point, not "read everything"</li>
+      <li><strong>Barrel re-export</strong> → Read it, then Grep the new name</li>
+      <li><strong>Deprecated function + tests</strong> → Grep, then Glob</li>
+      <li><strong>Grep/Glob missing on Linux or macOS</strong> → add them to --allowedTools</li>
+    </ul>
+  </div>
+</section>
+        <section class="chapter" id="dq2"><p>Answer and submit questions one at a time to see the explanation, or grade the full set when you are ready.</p><div class="tag">Domain 2 · 20 questions</div><h2>Domain 2 Questions — Tool Design &amp; MCP Integration</h2>
+<form id="d2-form"></form><p class="score" id="d2-progress"></p><button type="button" id="d2-grade">Grade all answers</button><button type="button" class="alt" id="d2-reset">Reset</button><p id="d2-score" class="score"></p><div id="d2-breakdown"></div></section>
+        <div class="pager"><a href="domain-1.html">← Previous domain</a><a href="domain-3.html">Next domain →</a></div>
+      </article>
+    </div>
+  </main>
+  <footer class="portal-footer"><a href="quick-revision.html">Quick revision</a> · <a href="index.html">Study library</a></footer>
+  <script src="domain-index.js"></script>
+</body>
+</html>

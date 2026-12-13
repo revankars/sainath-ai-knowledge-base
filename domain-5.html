@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Domain 5: Context Management &amp; Reliability study notes and practice questions.">
+  <title>Domain 5 · Context Management &amp; Reliability | AI Study Portal</title>
+  <link rel="stylesheet" href="portal-theme.css">
+  <script src="study-questions.js" defer></script>
+  <script src="domain-practice.js" defer></script>
+</head>
+<body class="guide-page domain-page domain-5">
+  <div class="topbar">
+    <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
+    <nav class="dtabs" aria-label="Study navigation">
+      <a href="index.html">All domains</a>
+      <a href="quick-revision.html">Quick revision</a>
+      <a href="practice-test.html">Mock exam</a>
+    </nav>
+  </div>
+  <header class="domain-banner">
+    <a class="portal-back" href="index.html">← AI Study Portal</a>
+    <div class="tag">Domain 5 · CCAR-F</div>
+    <h1>Context Management &amp; Reliability</h1>
+    <p>Weight: 15% (about 9 of 60 items). This domain covers keeping long-running systems accurate and trustworthy. It tests context-window management (the case facts block, lost-in-the-middle), when to escalate, how errors propagate between agents, how context degrades during codebase exploration, calibrating human review, and tracking where information came from.</p>
+    <span class="pill">6 lessons · <a href="#dq5">20 practice questions</a></span>
+  </header>
+  <main class="wrap">
+    <div class="layout">
+      <nav class="domain-index" aria-label="On this page">
+        <h3 class="index-title">On this page</h3>
+        <div class="section-index" id="section-index"></div>
+        <div class="section-index-extra">
+          <a href="quick-revision.html#terms-d5" data-section-link="terms-d5"><span class="n">11</span><span>Key distinctions</span></a>
+          <a href="#dq5" data-section-link="dq5"><span class="n">12</span><span>Quick quiz</span></a>
+        </div>
+        <div class="tasks" aria-label="Domain lessons">
+          <a href="#t5-1" aria-label="5.1 — Context Window Management">5.1</a>
+<a href="#t5-2" aria-label="5.2 — Escalation &amp; Ambiguity Resolution">5.2</a>
+<a href="#t5-3" aria-label="5.3 — Error Propagation in Multi-Agent Systems">5.3</a>
+<a href="#t5-4" aria-label="5.4 — Codebase Exploration &amp; Context Degradation">5.4</a>
+<a href="#t5-5" aria-label="5.5 — Human Review &amp; Confidence Calibration">5.5</a>
+<a href="#t5-6" aria-label="5.6 — Information Provenance &amp; Multi-Source Synthesis">5.6</a>
+        </div>
+      </nav>
+      <article>
+        <section class="card domhead" id="d5"><div class="tag">Domain 5</div><p><strong>Weight: 15% (about 9 of 60 items).</strong> This domain covers keeping long-running systems accurate and trustworthy. It tests context-window management (the case facts block, lost-in-the-middle), when to escalate, how errors propagate between agents, how context degrades during codebase exploration, calibrating human review, and tracking where information came from.</p>
+<p>Tasks: <a href="domain-5.html#t5-1">5.1 Context window management</a> · <a href="domain-5.html#t5-2">5.2 Escalation &amp; ambiguity</a> · <a href="domain-5.html#t5-3">5.3 Error propagation</a> · <a href="domain-5.html#t5-4">5.4 Codebase exploration</a> · <a href="domain-5.html#t5-5">5.5 Human review calibration</a> · <a href="domain-5.html#t5-6">5.6 Information provenance</a> · <a href="domain-5.html#dq5">Domain 5 questions</a></p></section>
+        <section class="chapter" id="t5-1">
+  <div class="tag">Domain 5 · Task 5.1</div>
+  <h2>5.1 — Context Window Management</h2>
+
+  <h3 id="t5-1-s1">Key points</h3>
+  <ul>
+    <li>The <strong>context window</strong> is everything the model sees on one request: system instructions, prior turns, tool results and documents. Managing it means <strong>deciding what goes in</strong>. Long chats, multi-agent pipelines and long-document extraction all depend on it.</li>
+    <li>When it is managed badly you get predictable failures. Support agents forget refund figures, research pipelines drop citations, and extractors lose precision on the fields that matter most.</li>
+    <li><strong>Progressive summarisation trap</strong>: replacing old turns with a shorter summary saves tokens, but it reliably removes the most important specifics: <strong>amounts, dates, percentages, order numbers and what the customer said they expect</strong>. A summary keeps the gist and drops the details.</li>
+    <li><strong>Fix = persistent case facts block</strong>. Pull transactional facts (amounts, dates, order IDs, statuses) into a structured block that goes into <strong>every prompt</strong>, <strong>outside the summarised history</strong>, and is <strong>never summarised</strong>. The lesson calls it the single most important pattern in this area.</li>
+    <li><strong>Multiple issues in one session</strong>: keep a separate context layer with <strong>one entry per issue</strong> (its own order ID, amount and status). This stops one issue's data from blending into another's.</li>
+    <li><strong>"Lost in the middle"</strong>: models handle the <strong>start and end</strong> of long inputs reliably but may miss or down-weight material in the <strong>middle</strong>. The fix is <strong>structural</strong>: put a <strong>Key Findings Summary first</strong>, then detailed results under <strong>explicit section headers</strong>. Telling the model to "read everything carefully" does not move anything out of the middle.</li>
+    <li><strong>Tool result trimming</strong>: a lookup may return 40+ fields when the task needs about 5. Untrimmed output is carried into <strong>every later turn</strong>. Trim <strong>before</strong> the result enters history, in a <strong>PostToolUse hook</strong> or inside the tool itself. The lesson treats this as required, not optional.</li>
+    <li><strong>The API is stateless</strong>: by default the server keeps no session, so <strong>every request resends the full conversation history</strong>. Dropping earlier messages costs coherence. This conflicts with context limits, and the case facts block resolves the conflict: summarise the narrative and keep the facts verbatim.</li>
+    <li><strong>Upstream agent optimisation</strong>: subagents should return <strong>structured data</strong> (key facts, citations, relevance scores) plus metadata (<strong>dates, source locations, methodological context</strong>), not long reasoning chains. Downstream agents then use less budget and do not have to re-parse prose.</li>
+    <li><strong>Prompt caching</strong> is the second way to control context cost. Trimming changes <strong>what the model sees</strong>. Caching avoids <strong>paying again to reprocess</strong> content that does not change. For the exam you only need to know that caching exists and what it is for; implementation details are out of scope.</li>
+  </ul>
+
+  <h3 id="t5-1-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Context window</td><td>All the text the model reads for one request: instructions, conversation, tool output, documents.</td></tr>
+      <tr><td>Progressive summarisation</td><td>Repeatedly compressing older turns into a summary to free tokens. It loses exact numbers and IDs.</td></tr>
+      <tr><td>Persistent case facts block</td><td>A structured, never-summarised block of transactional facts that is included in every prompt.</td></tr>
+      <tr><td>Separate context layer</td><td>A part of the prompt kept apart from summarised history, holding one structured entry per issue.</td></tr>
+      <tr><td>Lost in the middle</td><td>The model attends less to information buried in the middle of a long input than to its start and end.</td></tr>
+      <tr><td>Aggregated input</td><td>One input built from several sources or agents, such as research results handed to a synthesis agent.</td></tr>
+      <tr><td>Tool result trimming</td><td>Keeping only the fields the task needs from a tool's output before it is stored in history.</td></tr>
+      <tr><td>Stateless API</td><td>The server remembers nothing between calls, so the client must send the whole history each time.</td></tr>
+      <tr><td>Message threads (beta)</td><td>A newer beta that holds a conversation server-side for a few minutes. The app still keeps its own copy.</td></tr>
+      <tr><td>Prompt caching / cache_control</td><td>Marks a stable prompt prefix so the API can reuse its processed form and bill cached tokens at a fraction of the normal input price.</td></tr>
+      <tr><td>Cache hit</td><td>The start of a new request matches a stored prefix, so the cached copy is reused.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-1-s3">How it works</h3>
+  <ol>
+    <li><strong>Build each prompt in this order</strong>: case facts block (with a clear header) at the top → summarised older history → the current turn verbatim.</li>
+    <li><strong>On every tool result</strong>: trim to the relevant fields (for example order_id, order_date, total_amount, return_eligible, item_description), then extract any new transactional facts into the case facts block.</li>
+    <li><strong>When history grows</strong>: summarise only the narrative part. The case facts block is never touched.</li>
+    <li><strong>When aggregating multi-source results</strong>: put the Key Findings Summary first, then a header per source with its details.</li>
+    <li><strong>Upstream agents</strong>: return structured findings (claim, source, date, relevance score), not their reasoning.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Technique</th><th>What it changes</th><th>Use when</th></tr></thead>
+    <tbody>
+      <tr><td>Case facts block</td><td>Protects critical facts from summarisation</td><td>Long multi-turn chats involving money, dates or IDs</td></tr>
+      <tr><td>Tool result trimming</td><td>Shrinks what accumulates in history</td><td>Verbose tools (40+ fields, about 5 needed)</td></tr>
+      <tr><td>Key findings first + headers</td><td>Moves important content out of the middle</td><td>Long aggregated inputs to a synthesis agent</td></tr>
+      <tr><td>Structured upstream output</td><td>Removes reasoning chains the downstream agent cannot use</td><td>Multi-agent pipelines with limited downstream budget</td></tr>
+      <tr><td>Prompt caching</td><td>Cost of reprocessing unchanged content; the model still sees the same content</td><td>Large constant prefix (instructions, tools, reference docs)</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Caching mechanics (for real work, not tested):</strong> the cache matches from the start of the prompt, reading in the order <code>tools</code> → <code>system</code> → <code>messages</code>. Put constant material first (instructions, tool definitions, long reference docs) in the top-level <code>system</code> parameter, end it with a <code>cache_control</code> breakpoint, and put volatile content after it. If dynamic content comes before the static block, nothing matches and every call is billed at full price. An <code>{"type": "ephemeral"}</code> breakpoint lasts about <strong>5 minutes</strong> from last use. Adding <code>"ttl": "1h"</code> makes it last an hour, at a higher write cost. A request can contain at most <strong>4 breakpoints</strong>.</p>
+
+  <h3 id="t5-1-s4">Practical example</h3>
+  <div class="ex">
+    <p>A bike shop's support bot handles a customer with two problems: a cracked helmet (order #5512, $89.00, bought 2 May) and a late delivery (order #5530). By turn 9 the narrative has been summarised, but the prompt still begins with:</p>
+<pre><code>## CASE FACTS (never summarised)
+{"customerId": "K-201",
+ "issues": [
+   {"orderId": "#5512", "amount": "$89.00", "orderDate": "2025-05-02",
+    "status": "refund_pending", "item": "Helmet - cracked shell"},
+   {"orderId": "#5530", "status": "in_transit_late"}
+ ]}
+## EARLIER CONVERSATION (summary)
+Customer reported two problems; refund for helmet agreed in principle.
+## CURRENT MESSAGE
+"So when will I see the money?"</code></pre>
+    <p>Each issue has its own entry, so the figures stay exact and never mix. The order-lookup tool's 40-field response was cut to 5 fields in a PostToolUse hook before it reached history.</p>
+  </div>
+
+  <h3 id="t5-1-s5">Important things to remember</h3>
+  <ul>
+    <li>Telling the summariser to keep figures verbatim is unreliable. Facts must sit <strong>outside</strong> what gets summarised.</li>
+    <li>Problems caused by <em>position</em> in the input need <em>structural</em> fixes, not prompt reminders.</li>
+    <li>Once verbose data is in context, it stays there for every later turn. Trim early.</li>
+    <li>Stateless API: send the complete history, and handle growth with summarisation plus a facts block, not by dropping messages at random.</li>
+    <li>Upstream outputs must carry dates, source locations and methodology so downstream synthesis stays accurate.</li>
+  </ul>
+
+  <h3 id="t5-1-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Progressive summarisation is safe for transactional data" → summaries remove numbers, dates and IDs → use a <strong>persistent case facts block</strong> outside the summarised history.</li>
+      <li>"Tell the model to pay attention to everything" to fix lost-in-the-middle → position effects ignore instructions → put <strong>key findings first</strong> and use <strong>section headers</strong>.</li>
+      <li>"Keep full tool results in case they are needed later" → 40+ fields pile up every turn → <strong>trim to relevant fields</strong> before they enter history.</li>
+      <li>"Selectively truncate history, nothing will be lost" → the API is stateless and coherence needs the full history → <strong>case facts block + summarisation</strong>.</li>
+      <li>"Just use a bigger context window" or "store turns in a DB and retrieve on demand" → do not stop the summary losing facts → <strong>case facts block</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-1-s7">Current state vs exam guide</h3>
+  <ul>
+    <li><strong>Message threads (beta, as of Nov 2026)</strong> can keep a conversation on the server for a few minutes. The application must still keep its own copy. Exam answer: the API is stateless, so send the full history.</li>
+    <li><strong>Context editing (docs, Oct 2026)</strong> deliberately clears chosen content. This is planned removal, which is different from dropping messages ad hoc. The exam still expects complete history plus a case facts block.</li>
+    <li>Prompt caching implementation details are on the guide's <strong>out-of-scope</strong> list. Know only that it exists and why.</li>
+  </ul>
+
+  <h3 id="t5-1-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Write a case facts extractor that turns raw tool output into customer ID, order numbers, amounts, dates and statuses only, with no narrative.</li>
+    <li>Write a prompt builder: delimited case facts block at the top, then summarised history, then the current turn.</li>
+    <li>Write a trimmer that cuts a 40+ field order lookup down to 5 refund fields. Check that the output is about 80–90% smaller.</li>
+    <li>Run a 6–8 turn conversation that summarises after turn 4. Verify the agent still quotes the exact amount, order number and date, and that the same run without the block loses them.</li>
+    <li>Add an aggregator that puts a concise Key Findings Summary at the top, then per-source detail under headers.</li>
+  </ol>
+
+  <h3 id="t5-1-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Summaries lose specifics, so keep transactional facts in a never-summarised block in every prompt.</li>
+      <li>Fix lost-in-the-middle with layout: key findings first, headers for details.</li>
+      <li>Trim tool output before it enters history; anything left in costs tokens on every turn.</li>
+      <li>The API is stateless, so send full history and manage growth with facts block plus summarisation.</li>
+      <li>Upstream agents should return structured facts with metadata, not reasoning.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-1-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Lost $ amounts / dates after summary</strong> → persistent case facts block</li>
+      <li><strong>Several issues in one chat</strong> → one structured entry per issue</li>
+      <li><strong>Lost in the middle</strong> → key findings at the top + explicit headers (structural)</li>
+      <li><strong>40+ field tool output</strong> → trim (PostToolUse hook / tool code) before history</li>
+      <li><strong>Stateless API</strong> → resend complete history every request</li>
+      <li><strong>Verbose subagent output</strong> → structured facts + citations + relevance + dates</li>
+      <li><strong>Caching</strong> → static prefix first, cache_control at its end; only "exists and why" is tested</li>
+      <li><strong>Cache TTL</strong> → ~5 min ephemeral, 1h option; max 4 breakpoints</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t5-2">
+  <div class="tag">Domain 5 · Task 5.2</div>
+  <h2>5.2 — Escalation &amp; Ambiguity Resolution</h2>
+
+  <h3 id="t5-2-s1">Key points</h3>
+  <ul>
+    <li><strong>Escalation</strong> = the agent hands the conversation to a human. A <strong>trigger</strong> is the condition that causes it, and <strong>calibration</strong> is how well the agent picks when to do it. Poor calibration sharply lowers <strong>first-contact resolution (FCR)</strong>, the share of cases solved without a hand-off.</li>
+    <li><strong>Exactly three valid triggers</strong>:
+      <ol>
+        <li><strong>Explicit request for a human</strong>: escalate <strong>immediately</strong>, in that same reply. Do not investigate or offer to help first. This is absolute.</li>
+        <li><strong>Policy exception or gap</strong>: the request falls outside documented policy (for example a competitor price match when policy only covers your own prices). The agent cannot invent policy, so a human decides.</li>
+        <li><strong>Inability to make meaningful progress</strong>: <em>after a genuine attempt</em>. Examples: tool errors that local retries cannot fix, missing system access, a bug needing engineers. "I might not manage this" does not qualify; the agent must have tried and failed.</li>
+      </ol>
+    </li>
+    <li><strong>Gap vs violation</strong>: a <strong>violation</strong> has a documented answer (a refund outside the return window is a "no"), so the agent handles it itself. A <strong>gap</strong> is where policy is silent, and that must be escalated.</li>
+    <li><strong>Two unreliable triggers (anti-patterns)</strong>:
+      <ul>
+        <li><strong>Sentiment / frustration score</strong>: measures emotion, not complexity. An angry customer with a late parcel is an easy case; a polite customer asking for a price match needs a human.</li>
+        <li><strong>Self-reported confidence (e.g. 1–10)</strong>: LLM self-confidence is poorly calibrated. The model is overconfident on hard cases and underconfident on easy ones, so it escalates the simple cases and keeps the complex ones.</li>
+      </ul>
+    </li>
+    <li><strong>Frustrated customer handling</strong>: if the issue is simple, acknowledge the frustration and offer the fix without escalating. If they <strong>repeat</strong> that they want a human after the offer, escalate. If they ask for a human <strong>from the start</strong>, escalate at once.</li>
+    <li><strong>Ambiguous customer matching</strong>: several matches (for example three "John Smith" records) → <strong>ask for more identifiers</strong> (email, phone, order number). <strong>Never</strong> pick by heuristic (most recent, most active, anything else). A wrong pick risks a <strong>privacy breach</strong> or an <strong>action on the wrong account</strong>.</li>
+    <li><strong>Best calibration fix</strong>: add <strong>explicit escalation criteria with few-shot examples</strong> to the system prompt. This addresses the root cause, which is <strong>unclear decision boundaries</strong>. It is the proportionate first step, before classifiers or sentiment infrastructure, because <strong>prompt optimisation comes before architectural changes</strong>.</li>
+    <li>The few-shot examples should show: when to escalate (the three triggers), when to resolve alone (simple cases, frustrated but resolvable), and the <strong>handoff format</strong> (structured: customer ID, root cause, recommended action).</li>
+  </ul>
+
+  <h3 id="t5-2-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Escalation</td><td>Transferring the case from the agent to a human.</td></tr>
+      <tr><td>Trigger</td><td>The condition that causes an escalation.</td></tr>
+      <tr><td>Calibration (escalation)</td><td>How accurately the agent decides between escalating and resolving.</td></tr>
+      <tr><td>First-contact resolution (FCR)</td><td>Percentage of cases resolved in the first conversation without a hand-off.</td></tr>
+      <tr><td>Policy gap</td><td>The policy says nothing about the situation, so a human must decide.</td></tr>
+      <tr><td>Policy violation</td><td>The policy clearly forbids the request, so the agent can refuse it itself.</td></tr>
+      <tr><td>Sentiment-based escalation</td><td>Escalating on detected anger or negativity. Unreliable.</td></tr>
+      <tr><td>Self-reported confidence</td><td>The model rates its own certainty. Poorly calibrated, so unreliable for routing.</td></tr>
+      <tr><td>Few-shot examples</td><td>A handful of sample cases with the correct decision, placed in the prompt.</td></tr>
+      <tr><td>Disambiguation</td><td>Asking for extra identifiers to choose between several matching records.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-2-s3">How it works</h3>
+  <ol>
+    <li>Customer explicitly asks for a human? → <strong>Escalate now</strong>, with no investigation.</li>
+    <li>Lookup returned multiple matches? → <strong>Ask for email / phone / order number</strong>. Never guess.</li>
+    <li>Does policy clearly cover it? Allowed → resolve. Forbidden (violation) → decline yourself.</li>
+    <li>Policy silent (gap) or the customer wants an exception? → <strong>Escalate</strong>.</li>
+    <li>Tried genuinely and still blocked (persistent tool errors, no access, bug)? → <strong>Escalate</strong>.</li>
+    <li>Customer frustrated but the case is simple? → acknowledge, offer the fix. Escalate only if they repeat the request for a human.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Signal</th><th>Valid trigger?</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>"Put me through to a person"</td><td>Yes, immediately</td><td>Explicit preference; trying first turns it into a negotiation</td></tr>
+      <tr><td>Policy silent / exception asked</td><td>Yes</td><td>Agent cannot make policy</td></tr>
+      <tr><td>Stuck after real attempts</td><td>Yes</td><td>Demonstrated inability to progress</td></tr>
+      <tr><td>Negative sentiment</td><td>No</td><td>Emotion ≠ complexity</td></tr>
+      <tr><td>Low self-rated confidence</td><td>No</td><td>Poorly calibrated, inverted on hard and easy cases</td></tr>
+      <tr><td>Clear policy refusal (violation)</td><td>No</td><td>Documented answer exists</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-2-s4">Practical example</h3>
+  <div class="ex">
+    <p>A furniture retailer's bot sees four contacts:</p>
+    <ul>
+      <li>Angry: "My sofa arrived torn, this is ridiculous!" → "I'm sorry, that's not acceptable. I can arrange a replacement today." Resolved, no escalation.</li>
+      <li>Polite: "Could you waive the restocking fee because I'm moving abroad?" Policy says nothing about relocation, so this is a <strong>gap</strong> → structured handoff {customerId, rootCause: "fee waiver not covered by policy", recommendedAction}.</li>
+      <li>"Agent, please. Human now." → escalate in this reply.</li>
+      <li>Lookup for "Maria Lopez" returns 2 records → "Could you confirm the email or order number on your account?"</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-2-s5">Important things to remember</h3>
+  <ul>
+    <li>Two absolute rules: <strong>no investigating before honouring an explicit human request</strong>, and <strong>no heuristic pick among ambiguous matches</strong>.</li>
+    <li>Inability to progress needs evidence of a real attempt.</li>
+    <li>Escalate gaps, not violations.</li>
+    <li>Low FCR with simple cases escalated and complex cases kept is the signature of confidence-based routing. Fix it with explicit criteria and few-shot examples.</li>
+  </ul>
+
+  <h3 id="t5-2-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Escalate when frustration crosses a threshold → sentiment does not track complexity → use <strong>explicit criteria</strong>; resolve simple angry cases.</li>
+      <li>Route on self-reported confidence → miscalibrated (confident on hard, unsure on easy) → <strong>explicit criteria + few-shot examples</strong> in the system prompt.</li>
+      <li>"Let me try to help first" after "I want a human" → ignores a stated preference → <strong>escalate immediately</strong>.</li>
+      <li>Pick the most recent or most active matching record → privacy and wrong-account risk → <strong>ask for extra identifiers</strong>.</li>
+      <li>Train a classifier or add sentiment analysis first → disproportionate → <strong>prompt optimisation precedes architecture</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-2-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Write a system prompt defining the three valid triggers, each with a decision rule, and naming sentiment and confidence routing as things to avoid.</li>
+    <li>Add three few-shot examples: immediate escalation on a human request, frustrated-but-simple resolved directly, and a policy-gap escalation.</li>
+    <li>Implement matching logic that detects multiple records and asks for specific identifiers.</li>
+    <li>Test four scenarios: frustrated/simple, calm/policy exception, explicit human request, ambiguous match.</li>
+    <li>Verify across many phrasings that explicit requests escalate in the first response with zero investigation, and that ambiguous matches never select a record.</li>
+  </ol>
+
+  <h3 id="t5-2-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Valid triggers: explicit human request (immediate), policy gap/exception, inability to progress after a genuine attempt.</li>
+      <li>Invalid triggers: sentiment and self-reported confidence.</li>
+      <li>Frustration alone is a reason to acknowledge and resolve, not to escalate.</li>
+      <li>Multiple matches → ask for identifiers, never guess.</li>
+      <li>First fix for poor calibration: explicit criteria + few-shot examples in the system prompt.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-2-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>"I want a human"</strong> → escalate in the same reply, zero investigation</li>
+      <li><strong>Policy silent</strong> → gap → escalate</li>
+      <li><strong>Policy says no</strong> → violation → agent declines</li>
+      <li><strong>Stuck</strong> → escalate only after a genuine attempt</li>
+      <li><strong>Sentiment</strong> → not a trigger (emotion ≠ complexity)</li>
+      <li><strong>Self-confidence 1–10</strong> → not a trigger (poorly calibrated)</li>
+      <li><strong>3 "John Smith"s</strong> → ask email/phone/order no.</li>
+      <li><strong>Low FCR</strong> → explicit criteria + few-shot in system prompt</li>
+      <li><strong>Handoff</strong> → customer ID, root cause, recommended action</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t5-3">
+  <div class="tag">Domain 5 · Task 5.3</div>
+  <h2>5.3 — Error Propagation in Multi-Agent Systems</h2>
+
+  <h3 id="t5-3-s1">Key points</h3>
+  <ul>
+    <li><strong>Error propagation</strong> = how a subagent's failure (timeout, permission error, invalid query) reaches the coordinator. It decides between <strong>graceful recovery</strong> and <strong>silent failure</strong>.</li>
+    <li>The coordinator can only recover intelligently from what the subagent tells it, so a failing subagent returns <strong>structured error context with 4 elements</strong>:
+      <ol>
+        <li><strong>Failure type</strong>: <em>transient</em> (timeout, rate limit; a retry may work), <em>validation</em> (bad input; fix the query), <em>business</em> (rule violation; escalate or find an alternative), <em>permission</em> (access denied; no retry without an authorisation change).</li>
+        <li><strong>What was attempted</strong>: the exact tool, query, parameters and target. "Search failed" gives the coordinator nothing to act on.</li>
+        <li><strong>Partial results</strong> gathered before the failure. Keep them; throwing them away is waste.</li>
+        <li><strong>Alternative approaches</strong>: the subagent knows its domain, so it suggests other sources, a narrower or broader query, or cached results.</li>
+      </ol>
+    </li>
+    <li>With that context the coordinator can <strong>retry, try an alternative, proceed with partial results, or escalate</strong>.</li>
+    <li><strong>Anti-pattern 1, silent suppression (the worst)</strong>: a timeout returned as <code>{"results": [], "status": "success"}</code>. The coordinator thinks "nothing found", never retries, and the report quietly lacks a whole area. Nobody can see the gap.</li>
+    <li><strong>Anti-pattern 2, workflow termination</strong>: one failure kills the whole pipeline and throws away the work of the subagents that succeeded. This is a disproportionate response with no recovery path.</li>
+    <li><strong>Correct approach, structured error propagation</strong>: the subagent reports, the coordinator assesses the impact, and the system continues with partial results or targeted recovery.</li>
+    <li><strong>Access failure vs valid empty result</strong>: an access failure means the query <strong>never ran</strong> (timeout, connection error, permission denied), so <strong>consider a retry</strong>. A valid empty result means the query <strong>ran and found nothing</strong>; that <strong>is the answer</strong>, so <strong>do not retry</strong>. Confusing them leads either to never retrying when you should, or to retrying forever on a true "none". The lesson notes most developers get this wrong.</li>
+    <li><strong>Coverage annotations</strong>: the synthesis output states which topics are well supported and which have gaps, and why (for example "academic coverage limited: database unavailable"). Without this, a gap looks like the topic was irrelevant.</li>
+    <li><strong>Local recovery first</strong>: subagents retry or fall back for <strong>transient</strong> failures themselves, and only propagate what they cannot resolve, always with the attempt details and partial results. This keeps the coordinator simple.</li>
+  </ul>
+
+  <h3 id="t5-3-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Coordinator</td><td>The agent that delegates to subagents and combines their results.</td></tr>
+      <tr><td>Structured error context</td><td>Error payload with failure type, attempted action, partial results and alternatives.</td></tr>
+      <tr><td>Transient failure</td><td>Temporary (timeout, rate limit); a retry may succeed.</td></tr>
+      <tr><td>Validation failure</td><td>Bad input; needs a corrected query.</td></tr>
+      <tr><td>Business failure</td><td>A rule was violated; needs escalation or another route.</td></tr>
+      <tr><td>Permission failure</td><td>Access denied; retrying is pointless until access changes.</td></tr>
+      <tr><td>Rate limit</td><td>A cap on requests a service accepts per time window.</td></tr>
+      <tr><td>Silent suppression</td><td>Reporting a failure as an empty success.</td></tr>
+      <tr><td>Workflow termination</td><td>Aborting the whole pipeline on one subagent failure.</td></tr>
+      <tr><td>Access failure</td><td>The tool never reached the data; the search did not execute.</td></tr>
+      <tr><td>Valid empty result</td><td>The query executed and truly matched nothing.</td></tr>
+      <tr><td>Coverage annotation</td><td>A note in the output describing which areas are solid and which are limited or missing, and why.</td></tr>
+      <tr><td>Exponential backoff</td><td>Retry waits that double each time (e.g. 1s, 2s, 4s).</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-3-s3">How it works</h3>
+  <ol>
+    <li>Subagent runs its tool. If it gets a transient error → <strong>retry locally</strong> (e.g. 3 tries with backoff), keeping any partial results.</li>
+    <li>Query ran with zero hits → return <code>status: success</code>, empty results, <code>shouldRetry: false</code>.</li>
+    <li>Still failing after local retries → return the structured error (type, attempt, partials, alternatives), with <code>shouldRetry</code> set to match the failure type.</li>
+    <li>Coordinator decides by type: transient → retry or modify; validation → correct the query; business → escalate or alternative; permission → alternative source or escalate, no blind retry.</li>
+    <li>Synthesis includes <strong>coverage annotations</strong> listing each area as well-supported, limited (with reason) or unavailable (with reason).</li>
+  </ol>
+  <table>
+    <thead><tr><th>Response to a failure</th><th>Outcome</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Empty result marked success</td><td>Invisible gap, no recovery</td><td>Worst anti-pattern</td></tr>
+      <tr><td>Abort everything</td><td>Good work discarded</td><td>Anti-pattern</td></tr>
+      <tr><td>Backoff then generic "unavailable"</td><td>Coordinator blind to query, partials, alternatives</td><td>Trap; still insufficient</td></tr>
+      <tr><td>Structured error context</td><td>Informed retry, alternative, partials or escalate</td><td>Correct</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-3-s4">Practical example</h3>
+  <div class="ex">
+    <p>A market-research pipeline has four subagents. The patent-search agent hits a rate limit, retries three times, and still fails after collecting two patents. It returns:</p>
+<pre><code>{"status": "partial_failure",
+ "failureType": "transient",
+ "attemptedAction": {"tool": "search_patents", "query": "solid-state battery",
+                     "years": "2021-2024"},
+ "partialResults": [{"id": "US-11xxxx", "title": "..."}, {"id": "EP-3xxxx", "title": "..."}],
+ "alternativeApproaches": ["retry after rate-limit window",
+                           "query regional patent office DB",
+                           "use last week's cached results"]}</code></pre>
+    <p>The coordinator keeps the two patents, schedules the regional DB search, and the final report notes: "Patent coverage partial: primary database rate-limited."</p>
+  </div>
+
+  <h3 id="t5-3-s5">Important things to remember</h3>
+  <ul>
+    <li>Silent suppression is the worst case because nobody can detect it.</li>
+    <li>Partial results are valuable; never discard them because "the call failed".</li>
+    <li>Empty ≠ failed. Check whether the query actually executed.</li>
+    <li>Permission errors are not fixed by retrying.</li>
+    <li>Only persistent, unresolvable failures should reach the coordinator.</li>
+  </ul>
+
+  <h3 id="t5-3-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Catch timeout → return empty success → coordinator never recovers → return <strong>structured error context</strong>.</li>
+      <li>One timeout → kill the pipeline → wastes completed work → <strong>assess and recover in a targeted way</strong>.</li>
+      <li>Backoff retries then a generic "search unavailable" → sounds robust but hides query, partials and alternatives → <strong>structured context</strong>.</li>
+      <li>Retry a valid empty result → it will always be empty → <strong>accept it as the answer</strong>.</li>
+      <li>Treat an access failure as "no data" → misses a recoverable search → <strong>consider retry</strong>.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-3-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Define an error schema: <code>failureType</code> enum (transient/validation/business/permission), <code>attemptedAction</code> {tool, query, parameters}, <code>partialResults</code>[], <code>alternativeApproaches</code>[], each field described.</li>
+    <li>Build a subagent that reports exceptions as access failures (<code>shouldRetry: true</code>) and zero-hit queries as success with empty results (<code>shouldRetry: false</code>).</li>
+    <li>Add a local retry wrapper: 3 attempts, exponential backoff (1s, 2s, 4s), preserving partial results.</li>
+    <li>Build a coordinator that handles each failure type differently and never suppresses errors.</li>
+    <li>Add a coverage section to the synthesis output: well-supported / limited (reason) / unavailable (reason).</li>
+  </ol>
+
+  <h3 id="t5-3-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Return failure type, attempt, partial results and alternatives so the coordinator can choose a recovery.</li>
+      <li>Avoid both extremes: silent suppression and full termination.</li>
+      <li>Access failure → consider retry; valid empty → done.</li>
+      <li>Retry transient errors locally; escalate only persistent ones.</li>
+      <li>Annotate coverage gaps instead of hiding them.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-3-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Subagent timeout question</strong> → structured error context</li>
+      <li><strong>4 elements</strong> → type · attempted action · partial results · alternatives</li>
+      <li><strong>4 types</strong> → transient · validation · business · permission</li>
+      <li><strong>Empty + "success" after timeout</strong> → silent suppression (worst)</li>
+      <li><strong>Crash all on one failure</strong> → workflow termination</li>
+      <li><strong>Generic "unavailable" after backoff</strong> → still wrong</li>
+      <li><strong>Zero hits, query ran</strong> → valid answer, no retry</li>
+      <li><strong>Gap in report</strong> → coverage annotation</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t5-4">
+  <div class="tag">Domain 5 · Task 5.4</div>
+  <h2>5.4 — Codebase Exploration &amp; Context Degradation</h2>
+
+  <h3 id="t5-4-s1">Key points</h3>
+  <ul>
+    <li>Exploring a large or unfamiliar codebase (tracing dependencies, understanding legacy code) is one of the <strong>most context-intensive</strong> agent tasks.</li>
+    <li><strong>Context degradation</strong>: in long sessions the model loses its grip on earlier, precise findings as verbose discovery output (file contents, search hits, directory listings) piles up. <strong>It is not about running out of tokens</strong>. Attention shifts to recent output, so a <strong>bigger window does not fix it</strong>.</li>
+    <li><strong>Symptom</strong>: the agent starts talking about <strong>"typical patterns"</strong> instead of the specific classes, methods, file paths and dependency chains it found earlier.</li>
+    <li><strong>Mitigation 1, scratchpad files (primary)</strong>: the agent writes key findings (class names, file paths, dependency chains, critical issues) to a file and <strong>re-reads it</strong> for later questions. The file is outside the context, so degradation cannot affect it. Start one <strong>from the beginning</strong> of any long exploration, as a deliberate strategy rather than an emergency fix.</li>
+    <li><strong>Mitigation 2, subagent delegation</strong>: send focused investigations (find tests, trace a flow, list external integrations) to subagents that explore verbosely in <strong>their own isolated context</strong> and return a <strong>structured summary</strong>. The main value is <strong>context isolation</strong>, not just parallelism.</li>
+    <li><strong>Summary injection between phases</strong>: before Phase 2 subagents start, summarise Phase 1 and put it in their initial prompt. Subagents do <strong>not inherit</strong> the parent's history. Without the summary they redo Phase 1 (the <strong>cold start</strong> problem). A full transcript copied into each subagent can blow its budget.</li>
+    <li><strong>/compact</strong> (Claude Code): summarises the conversation to free space. Use it <strong>proactively</strong> during long sessions to protect quality, not only at the limit. Text after the command says what to keep (e.g. <code>/compact keep the auth module findings</code>). The summary <em>replaces</em> the conversation, so unnamed details can vanish; anything you need later goes in the scratchpad.</li>
+    <li><strong>Crash recovery via state manifests</strong>: each agent exports state to a <strong>manifest at a known file path</strong> containing what was explored, findings so far, current phase and next steps, and open questions. On resume the coordinator <strong>loads the manifest and injects it into agent prompts</strong>, so work continues where it stopped.</li>
+  </ul>
+
+  <h3 id="t5-4-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Context degradation</td><td>Earlier specific findings stop being used as newer verbose output dominates attention. A quality problem, not a size problem.</td></tr>
+      <tr><td>Scratchpad file</td><td>A file of key findings that the agent writes and re-reads, living outside the conversation.</td></tr>
+      <tr><td>Subagent delegation</td><td>Spawning a separate agent with its own context for one investigation.</td></tr>
+      <tr><td>Context isolation</td><td>Keeping verbose exploration out of the coordinator's context.</td></tr>
+      <tr><td>Summary injection</td><td>Putting a summary of earlier phase findings into the starting prompt of later-phase subagents.</td></tr>
+      <tr><td>Cold start problem</td><td>New subagents repeat prior work because they were given no earlier findings.</td></tr>
+      <tr><td>/compact</td><td>Claude Code command that summarises the session to reduce context use; optional text says what to keep.</td></tr>
+      <tr><td>State manifest</td><td>A structured file (e.g. JSON) recording explored paths, findings, phase and next steps, used to resume after a crash.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-4-s3">How it works</h3>
+  <ol>
+    <li>Start the session with a scratchpad file. Write specific findings after each step and read it before the next.</li>
+    <li>The coordinator delegates focused investigations to subagents, which return structured summaries (findings, paths, class names), not raw dumps.</li>
+    <li>At each phase boundary, summarise findings and inject them into the next phase's subagent prompts.</li>
+    <li>Run <code>/compact</code> proactively mid-session, naming what to keep.</li>
+    <li>Agents continuously export a state manifest (sessionId, phase, exploredPaths, keyFindings, nextSteps). After a crash, load it and inject it.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Problem</th><th>Right tool</th><th>Wrong tool</th></tr></thead>
+    <tbody>
+      <tr><td>"Typical patterns" drift</td><td>Scratchpad file</td><td>Bigger context window</td></tr>
+      <tr><td>Coordinator flooded with file dumps</td><td>Subagents (isolation)</td><td>Pre-loading the whole codebase</td></tr>
+      <tr><td>Phase 2 redoes Phase 1</td><td>Inject Phase 1 summary</td><td>Expect inheritance / paste full transcript</td></tr>
+      <tr><td>Session crashed</td><td>Load state manifest</td><td>Restart from scratch</td></tr>
+      <tr><td>Context filling up</td><td>Proactive /compact (+ scratchpad)</td><td>Waiting until the limit</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-4-s4">Practical example</h3>
+  <div class="ex">
+    <p>An agent maps a library-management app's loan system. After an hour it says checkout "uses a standard service layer". Earlier it had found <code>LoanService</code> in <code>src/loans/service.py</code> calling <code>FineCalculator.apply()</code>. The fix:</p>
+<pre><code># scratchpad.md
+## Classes
+- LoanService (src/loans/service.py) -&gt; FineCalculator.apply(), BookRepo.lock()
+## Chains
+Checkout API -&gt; LoanService -&gt; BookRepo -&gt; MySQL
+## Issues
+- FineCalculator ignores holidays; 9% test coverage</code></pre>
+    <p>The coordinator then spawns a "trace fines flow" subagent whose prompt starts with the Phase 1 summary, and writes <code>state/manifest.json</code> after each step so a crash resumes at <code>nextSteps</code>.</p>
+  </div>
+
+  <h3 id="t5-4-s5">Important things to remember</h3>
+  <ul>
+    <li>Degradation ≠ token exhaustion, so larger windows do not help.</li>
+    <li>Scratchpads should hold <strong>specifics</strong> (names, paths, chains), not vague summaries.</li>
+    <li>Subagents start empty; give them a summary, not the full transcript.</li>
+    <li>/compact can still drop details, so pair it with a scratchpad.</li>
+    <li>Restarting without saved state loses everything; persist first, then inject.</li>
+  </ul>
+
+  <h3 id="t5-4-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Increase the context window → degradation is attention, not space → <strong>scratchpad file</strong>.</li>
+      <li>Phase 2 subagents will inherit history, or get the full transcript → they don't; transcripts overflow → <strong>inject a summary</strong>.</li>
+      <li>Restart the session to "clear the head" without saving → findings lost → <strong>scratchpad + manifest, then inject</strong>.</li>
+      <li>Use /compact only at the limit → <strong>use it proactively</strong>.</li>
+      <li>Subagents are mainly for speed → <strong>mainly for context isolation</strong>.</li>
+      <li>Pre-load the whole codebase structure up front → floods the context → explore with delegation + scratchpad.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-4-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Exam guide v1.0: crash recovery uses <strong>state manifests</strong> that the coordinator loads and injects on resume.</li>
+    <li>Current Claude Code docs (checked Oct 2026): a subagent can be <strong>resumed by resuming the same session</strong> after a restart and keeps its full history (tool calls, results, reasoning), so a restart need not lose subagent work.</li>
+    <li><strong>Exam answer: the state manifest.</strong></li>
+  </ul>
+
+  <h3 id="t5-4-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Build a coordinator that spawns focused subagents (tests, dependency trace, integrations), each returning a structured summary. The coordinator context should contain no raw dumps.</li>
+    <li>Add scratchpad management: write specifics after each step, read before the next.</li>
+    <li>Summarise Phase 1 (architecture, concerns, targets) and inject it into every Phase 2 subagent prompt.</li>
+    <li>Export a JSON manifest (session ID, phase, explored paths, findings, next steps). On resume, load and inject it.</li>
+    <li>Compare two long runs: without a scratchpad the agent drifts to generic language after about 4–5 modules; with one, names and paths stay specific.</li>
+  </ol>
+
+  <h3 id="t5-4-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>"Typical patterns" talk = context degradation, and the scratchpad file is the primary fix.</li>
+      <li>Subagents isolate verbose exploration; that is their main value.</li>
+      <li>Inject phase summaries to avoid cold starts.</li>
+      <li>/compact early and with instructions; it is not a last resort.</li>
+      <li>State manifests make long work crash-resilient.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-4-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>"Typical repository pattern"</strong> → degradation → scratchpad</li>
+      <li><strong>Bigger window</strong> → wrong; not a token problem</li>
+      <li><strong>Subagents</strong> → context isolation first, parallelism second</li>
+      <li><strong>Phase 2 duplicates Phase 1</strong> → summary injection (cold start)</li>
+      <li><strong>/compact</strong> → proactive; add "keep …" instructions</li>
+      <li><strong>Crash</strong> → manifest at a known path → load + inject on resume</li>
+      <li><strong>Restart w/o saving</strong> → loses everything</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t5-5">
+  <div class="tag">Domain 5 · Task 5.5</div>
+  <h2>5.5 — Human Review &amp; Confidence Calibration</h2>
+
+  <h3 id="t5-5-s1">Key points</h3>
+  <ul>
+    <li>In extraction or classification systems, <strong>human review</strong> is the safety check before output is relied on. Reviewer time is limited, so the goal is the <strong>most accuracy for the least review cost</strong>.</li>
+    <li><strong>Aggregate metrics trap</strong> (called the most dangerous production mistake): one overall number such as <strong>97%</strong> is a <strong>volume-weighted average</strong> dominated by the common, easy document type. It can hide segments with terrible accuracy (e.g. dates 99.5% on standard invoices but 60% handwritten, 72% poor-OCR scans, 45% international formats). The weak segments are often the costliest.</li>
+    <li><strong>Validate by document type AND field segment</strong> before automating. A <strong>segment</strong> is any group measured on its own (e.g. "handwritten receipts" or "date field on handwritten receipts").</li>
+    <li><strong>Field-level confidence</strong>: have the model output a score per field. <strong>Raw scores are not calibrated</strong>; they are the model's estimate, not measured accuracy. The same 0.90 can mean 94% correct on dates and 82% on amounts.</li>
+    <li><strong>Calibrate with a labelled validation set</strong> (ground truth): (1) run the model on it, (2) compare each score with actual correctness, (3) build a <strong>calibration curve</strong>, then choose a <strong>calibrated threshold per field type</strong>.</li>
+    <li><strong>Routing</strong>: above threshold → automated (but still sampled); below threshold → human review; from an <strong>ambiguous or contradictory source document</strong> → human review <strong>regardless of score</strong>, near the front of the queue.</li>
+    <li><strong>Stratified random sampling</strong>: split extractions into strata (document type, field type, confidence band) and have humans check a representative sample from each, <strong>including high-confidence automated items</strong>. It serves two purposes: <strong>ongoing accuracy measurement</strong> and <strong>detecting novel error patterns</strong> (e.g. a new supplier layout producing confidently wrong totals). Without it, systematic errors stay hidden until a downstream business process breaks.</li>
+    <li><strong>Reviewer capacity prioritisation</strong>: send the <strong>highest-uncertainty</strong> items first (low confidence, ambiguous/contradictory sources, historically weak doc types, fields the model flags as unsure). Do <strong>not</strong> spread review evenly and do <strong>not</strong> serve items in arrival order. Keep the queue <strong>dynamically sorted</strong> by uncertainty.</li>
+    <li><strong>Validation-before-automation order</strong>: (1) measure by type and field → (2) calibrate on a labelled set → (3) set calibrated thresholds → (4) stratified sampling of automated output → (5) <em>only then</em> reduce review on segments with consistent, validated accuracy. Jumping straight to step 5 on a 97% aggregate is the trap.</li>
+  </ul>
+
+  <h3 id="t5-5-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Field</td><td>One extracted fact (date, amount, supplier name).</td></tr>
+      <tr><td>Aggregate metric</td><td>A single accuracy figure across all documents, weighted by volume.</td></tr>
+      <tr><td>Segment</td><td>A subset measured separately: a document type, a field, or both.</td></tr>
+      <tr><td>Confidence score (raw)</td><td>The model's own estimate that a field is right; uncalibrated.</td></tr>
+      <tr><td>Labelled validation set</td><td>Documents with known correct values (ground truth) used to calibrate.</td></tr>
+      <tr><td>Calibration curve</td><td>Plot of actual accuracy at each reported confidence level.</td></tr>
+      <tr><td>Calibrated threshold</td><td>A per-field-type cut-off whose real accuracy is known from the curve.</td></tr>
+      <tr><td>Stratum / confidence band</td><td>A group of similar extractions / a range of confidence scores.</td></tr>
+      <tr><td>Stratified random sampling</td><td>Random human checks drawn from every stratum, proportional to volume, including high-confidence ones.</td></tr>
+      <tr><td>Novel error pattern</td><td>A failure type not present in the validation set.</td></tr>
+      <tr><td>Systematic error</td><td>An error that repeats across documents of a given format.</td></tr>
+      <tr><td>Reviewer capacity</td><td>The limited human time available for checking.</td></tr>
+      <tr><td>OCR</td><td>Software converting scanned images into text; poor OCR lowers accuracy.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-5-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Extraction situation</th><th>Route</th></tr></thead>
+    <tbody>
+      <tr><td>Score ≥ calibrated threshold, clear source</td><td>Automate + include in stratified sample</td></tr>
+      <tr><td>Score &lt; threshold</td><td>Human review queue (ordered by uncertainty)</td></tr>
+      <tr><td>Ambiguous / contradictory source document</td><td>Human review regardless of score, high priority</td></tr>
+      <tr><td>Segment never validated / historically weak</td><td>Keep human review; prioritise</td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li>Break accuracy down by document type × field.</li>
+    <li>Run on the labelled set → calibration curve per field (and per doc type).</li>
+    <li>Pick thresholds from the curve.</li>
+    <li>Route; sample every stratum, including the automated one.</li>
+    <li>Reduce review only for segments with consistent, validated accuracy.</li>
+  </ol>
+
+  <h3 id="t5-5-s4">Practical example</h3>
+  <div class="ex">
+    <p>An insurer extracts claim forms: 90% are web-form PDFs (claim amount 99% accurate), 6% are faxed forms (78%), 4% are photographed handwritten forms (51%). Overall about 96%. Management wants to auto-approve everything with confidence ≥ 0.9.</p>
+    <ul>
+      <li>Segment report shows the handwritten and fax segments fail the bar, so they keep review.</li>
+      <li>The calibration curve shows 0.9 on <code>claim_amount</code> is only 85% correct, so the amount threshold becomes 0.97, while <code>policy_number</code> at 0.9 is 99% correct.</li>
+      <li>Each week, 2% of auto-approved web forms from every confidence band are sampled. This catches a new hospital invoice layout where totals are confidently misread.</li>
+      <li>The review queue is sorted lowest-confidence first; a form whose two pages state different totals jumps the queue despite scoring 0.98.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-5-s5">Important things to remember</h3>
+  <ul>
+    <li>A 97% aggregate can hide segments with error rates around 40–55%.</li>
+    <li>The same raw score means different accuracy on different fields, so calibrate per field type.</li>
+    <li>Sample the <strong>high</strong>-confidence items too; low-confidence ones are already reviewed.</li>
+    <li>Contradictory sources go to a human even if the score is high.</li>
+    <li>Queue order is by uncertainty, never chronological.</li>
+  </ul>
+
+  <h3 id="t5-5-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"97% overall, so automate all high-confidence extractions" → hides weak segments → <strong>validate by document type and field first</strong>.</li>
+      <li>Sample only low-confidence items → novel errors in automated output go unseen → <strong>stratified sampling including high-confidence</strong>.</li>
+      <li>Use raw confidence scores as thresholds → not calibrated → <strong>calibrate on a labelled validation set</strong>.</li>
+      <li>Spread reviewers evenly or review in arrival order → wastes time on easy items → <strong>highest uncertainty first</strong>.</li>
+      <li>"Just raise the threshold to 99%" or "always review everything" → misses the real issue → segment validation + calibration.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-5-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Mock an extractor returning value + confidence (0.0–1.0) per field for 4 document types with clearly different confidence profiles.</li>
+    <li>Build an accuracy table per doc type × field. Standard invoices should be 95%+, handwritten and international 40–70%, and the aggregate still 90%+.</li>
+    <li>Build a calibration module that turns a labelled set into curves and thresholds per field per doc type, showing that the same score means different accuracy.</li>
+    <li>Implement stratified sampling per doc type and confidence band, proportional to volume, including automated high-confidence items.</li>
+    <li>Build a priority review queue (lowest confidence first), re-sorted on arrival and never chronological.</li>
+  </ol>
+
+  <h3 id="t5-5-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Never automate on an aggregate; check every document type × field segment.</li>
+      <li>Raw confidence ≠ accuracy; calibrate with ground truth per field type.</li>
+      <li>Keep sampling automated high-confidence output to catch new error patterns.</li>
+      <li>Spend scarce reviewer time on the most uncertain and ambiguous items first.</li>
+      <li>Reduce review only after segment-level validation.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-5-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>97% overall</strong> → aggregate trap → break down by type + field</li>
+      <li><strong>Raw 0.90</strong> → could be 94% (dates) or 82% (amounts)</li>
+      <li><strong>Calibration</strong> → labelled set → curve → per-field threshold</li>
+      <li><strong>Stratified sampling</strong> → every stratum incl. high-confidence</li>
+      <li><strong>Novel error pattern</strong> → only sampling of automated items catches it</li>
+      <li><strong>Contradictory source</strong> → human review regardless of score</li>
+      <li><strong>Reviewer queue</strong> → most uncertain first, dynamically re-sorted</li>
+      <li><strong>Order</strong> → measure → calibrate → threshold → sample → then reduce review</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t5-6">
+  <div class="tag">Domain 5 · Task 5.6</div>
+  <h2>5.6 — Information Provenance &amp; Multi-Source Synthesis</h2>
+
+  <h3 id="t5-6-s1">Key points</h3>
+  <ul>
+    <li><strong>Provenance</strong> = knowing where each claim came from and how far to trust it. It separates a trustworthy research system from one that produces plausible but untraceable claims.</li>
+    <li><strong>Structured claim-source mapping</strong>: every finding carries 5 required fields: <strong>claim</strong>, <strong>source URL</strong>, <strong>document name</strong>, <strong>relevant excerpt</strong>, <strong>publication (or data-collection) date</strong>.</li>
+    <li><strong>Attribution dies in synthesis</strong>: a synthesis agent compresses and paraphrases. Unless it is told to keep mappings, you end up with vague, uncheckable sentences ("investment grew significantly").</li>
+    <li>Preserving provenance needs three things: (1) subagents <strong>emit structured mappings</strong> (data, not prose) from the start; (2) the synthesis agent is <strong>explicitly instructed to keep and merge</strong> them; (3) the final output has <strong>inline citations or a reference section</strong>.</li>
+    <li>Pipeline: research (collect with mappings) → analysis (assess, keep mappings) → <strong>synthesis (merge mappings; the most common failure point)</strong> → report (inline citations). Any step can lose attribution. The synthesis prompt must require every claim to be traceable.</li>
+    <li>Reports should <strong>separate well-established findings from contested ones</strong>, keeping each source's own characterisation (e.g. "estimate") and its methodology. Three independent sources ≠ one report, even if worded with equal confidence.</li>
+    <li><strong>Conflicts</strong>: two credible sources disagree (e.g. 12% vs 8%). <strong>Do not</strong> pick the newest, average them, or choose the "more authoritative" one, because each destroys information and creates false certainty. <strong>Annotate both values with full attribution</strong> (and a possible explanation) and let the <strong>consumer decide</strong>.</li>
+    <li><strong>Temporal awareness</strong>: different dates often explain different numbers. Without dates they look contradictory; with dates they may show a <strong>trend</strong>. Require dates in all structured outputs, preserve them in synthesis, and show them in the output. Otherwise valid trends get wrongly flagged or suppressed.</li>
+    <li><strong>Content-appropriate rendering</strong>: <strong>financial data → tables</strong>, <strong>news/current events → prose</strong>, <strong>technical findings → structured lists</strong>. Forcing one format on everything hurts comprehension.</li>
+    <li><strong>Complete analysis with conflicts intact</strong>: the analysis agent finishes its work and <strong>annotates</strong> conflicts (values, sources, context, possible explanation) <em>without resolving them</em>. The coordinator then decides: present both, investigate further, or escalate to a human analyst.</li>
+  </ul>
+
+  <h3 id="t5-6-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Information provenance</td><td>Traceable origin and trustworthiness of every claim.</td></tr>
+      <tr><td>Claim-source mapping</td><td>A structured record linking one claim to its URL, document name, excerpt and date.</td></tr>
+      <tr><td>Attribution loss</td><td>Source details disappearing when findings are paraphrased or summarised.</td></tr>
+      <tr><td>Source characterisation</td><td>How the source describes its own finding (e.g. as an estimate or preliminary).</td></tr>
+      <tr><td>Methodological context</td><td>How the source collected or computed its data (period, audited vs preliminary, etc.).</td></tr>
+      <tr><td>Conflict annotation</td><td>Showing all disagreeing values, each with attribution, plus a possible reason.</td></tr>
+      <tr><td>Temporal awareness</td><td>Using publication / collection dates to interpret differing numbers as trends rather than errors.</td></tr>
+      <tr><td>Content-appropriate rendering</td><td>Choosing tables, prose or lists according to the type of content.</td></tr>
+      <tr><td>Consumer</td><td>Whoever reads or uses the final output and makes the judgement call.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-6-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Situation</th><th>Wrong</th><th>Right</th></tr></thead>
+    <tbody>
+      <tr><td>Two credible values differ</td><td>Newest / average / most authoritative</td><td>Show both with source + date + possible explanation</td></tr>
+      <tr><td>Numbers differ by year</td><td>Flag as a contradiction or suppress</td><td>Order by date; recognise the trend</td></tr>
+      <tr><td>Synthesis step</td><td>Free paraphrase</td><td>Merge mappings; every claim traceable</td></tr>
+      <tr><td>Analysis finds a conflict</td><td>Resolve it silently</td><td>Finish with conflict annotated; coordinator decides</td></tr>
+      <tr><td>Rendering</td><td>One format for everything</td><td>Tables for financial, prose for news, lists for technical</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t5-6-s4">Practical example</h3>
+  <div class="ex">
+    <p>A climate-tech research pipeline reports EV adoption in a country. Subagent A says 18% (agency report, published Feb 2025, 2024 data); Subagent B says 14% (industry survey, published Jan 2024, 2023 data). The synthesis output:</p>
+<pre><code>EV share of new car sales:
+- 14% - Industry Survey 2023 (pub. 2024-01, 2023 data)
+- 18% - National Transport Agency (pub. 2025-02, 2024 data)
+Different reporting years: the figures suggest growth, not a contradiction.</code></pre>
+    <p>The year-by-year sales figures appear in a table, the policy news behind the rise is written as prose, and charging-standard specs are listed as bullets. Every sentence links to its claim-source record.</p>
+  </div>
+
+  <h3 id="t5-6-s5">Important things to remember</h3>
+  <ul>
+    <li>All 5 mapping fields are required, not optional.</li>
+    <li>If subagents return prose, attribution is gone before synthesis even starts.</li>
+    <li>Synthesis is where attribution is most often lost.</li>
+    <li>Keep well-established and contested findings in separate sections.</li>
+    <li>Analysis agents annotate conflicts; they do not resolve them.</li>
+  </ul>
+
+  <h3 id="t5-6-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Keep the most recent source when two conflict → destroys information → <strong>report both with attribution and dates</strong>.</li>
+      <li>Average the conflicting values → invents a number nobody reported → <strong>annotate both</strong>.</li>
+      <li>Treat different numbers as contradictions → often just different dates → <strong>require dates</strong>; read them as trends.</li>
+      <li>Let synthesis paraphrase freely → mappings lost → <strong>structured mappings preserved and merged</strong>.</li>
+      <li>One uniform format for all content → <strong>tables / prose / lists by content type</strong>.</li>
+      <li>Hold every conflicting report for a human when the brief is an automated scheduled report → the expected answer is annotation in the output, so the consumer decides.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-6-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Define a ClaimSourceMapping schema with claim, sourceUrl, documentName, relevantExcerpt and publicationDate, all required.</li>
+    <li>Build two research subagents covering different aspects that return arrays of fully populated mappings, dates included.</li>
+    <li>Build a synthesis agent that merges them while keeping inline citations or a reference section (URL, name, date) for every claim.</li>
+    <li>Add conflict handling: detect overlapping claims with different values, keep both with attribution and a temporal/methodological explanation, and never pick one silently.</li>
+    <li>Add rendering by content type: financial → table (year, value, source), news → prose, technical → bullets.</li>
+  </ol>
+
+  <h3 id="t5-6-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Every claim needs a 5-field source mapping that survives every pipeline step.</li>
+      <li>Synthesis must be explicitly told to keep and merge mappings.</li>
+      <li>Conflicts: annotate both values with sources and dates; the consumer decides.</li>
+      <li>Dates turn apparent contradictions into trends.</li>
+      <li>Match format to content: tables, prose, lists.</li>
+    </ul>
+  </div>
+
+  <h3 id="t5-6-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Mapping fields</strong> → claim · URL · doc name · excerpt · date</li>
+      <li><strong>Where attribution dies</strong> → synthesis step (step 3)</li>
+      <li><strong>12% vs 8%</strong> → show both + sources + dates</li>
+      <li><strong>Newest / average / most authoritative</strong> → all wrong</li>
+      <li><strong>Different dates</strong> → trend, not contradiction</li>
+      <li><strong>Financial</strong> → table; <strong>news</strong> → prose; <strong>technical</strong> → list</li>
+      <li><strong>Analysis agent conflict</strong> → annotate, don't resolve; coordinator decides</li>
+      <li><strong>Established vs contested</strong> → separate sections</li>
+    </ul>
+  </div>
+</section>
+        <section class="chapter" id="dq5"><p>Answer and submit questions one at a time to see the explanation, or grade the full set when you are ready.</p><div class="tag">Domain 5 · 20 questions</div><h2>Domain 5 Questions — Context Management &amp; Reliability</h2>
+<form id="d5-form"></form><p class="score" id="d5-progress"></p><button type="button" id="d5-grade">Grade all answers</button><button type="button" class="alt" id="d5-reset">Reset</button><p id="d5-score" class="score"></p><div id="d5-breakdown"></div></section>
+        <div class="pager"><a href="domain-4.html">← Previous domain</a><a href="quick-revision.html">Quick revision →</a></div>
+      </article>
+    </div>
+  </main>
+  <footer class="portal-footer"><a href="quick-revision.html">Quick revision</a> · <a href="index.html">Study library</a></footer>
+  <script src="domain-index.js"></script>
+</body>
+</html>

@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Domain 4: Prompt Engineering &amp; Structured Output study notes and practice questions.">
+  <title>Domain 4 · Prompt Engineering &amp; Structured Output | AI Study Portal</title>
+  <link rel="stylesheet" href="portal-theme.css">
+  <script src="study-questions.js" defer></script>
+  <script src="domain-practice.js" defer></script>
+</head>
+<body class="guide-page domain-page domain-4">
+  <div class="topbar">
+    <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
+    <nav class="dtabs" aria-label="Study navigation">
+      <a href="index.html">All domains</a>
+      <a href="quick-revision.html">Quick revision</a>
+      <a href="practice-test.html">Mock exam</a>
+    </nav>
+  </div>
+  <header class="domain-banner">
+    <a class="portal-back" href="index.html">← AI Study Portal</a>
+    <div class="tag">Domain 4 · CCAR-F</div>
+    <h1>Prompt Engineering &amp; Structured Output</h1>
+    <p>Weight: 20% (about 12 of 60 items). This domain covers getting reliable, well-formed output. It tests explicit criteria in system prompts, few-shot examples, structured output through tool use and tool_choice , validation and retry loops (and when retrying cannot help), the Message Batches API, and independent multi-pass review.</p>
+    <span class="pill">6 lessons · <a href="#dq4">20 practice questions</a></span>
+  </header>
+  <main class="wrap">
+    <div class="layout">
+      <nav class="domain-index" aria-label="On this page">
+        <h3 class="index-title">On this page</h3>
+        <div class="section-index" id="section-index"></div>
+        <div class="section-index-extra">
+          <a href="quick-revision.html#terms-d4" data-section-link="terms-d4"><span class="n">11</span><span>Key distinctions</span></a>
+          <a href="#dq4" data-section-link="dq4"><span class="n">12</span><span>Quick quiz</span></a>
+        </div>
+        <div class="tasks" aria-label="Domain lessons">
+          <a href="#t4-1" aria-label="4.1 — System Prompts with Explicit Criteria">4.1</a>
+<a href="#t4-2" aria-label="4.2 — Few-Shot Prompting">4.2</a>
+<a href="#t4-3" aria-label="4.3 — Structured Output with Tool Use">4.3</a>
+<a href="#t4-4" aria-label="4.4 — Validation, Retry, and Feedback Loops">4.4</a>
+<a href="#t4-5" aria-label="4.5 — Batch Processing Strategies">4.5</a>
+<a href="#t4-6" aria-label="4.6 — Multi-Instance and Multi-Pass Review">4.6</a>
+        </div>
+      </nav>
+      <article>
+        <section class="card domhead" id="d4"><div class="tag">Domain 4</div><p><strong>Weight: 20% (about 12 of 60 items).</strong> This domain covers getting reliable, well-formed output. It tests explicit criteria in system prompts, few-shot examples, structured output through tool use and <code>tool_choice</code>, validation and retry loops (and when retrying cannot help), the Message Batches API, and independent multi-pass review.</p>
+<p>Tasks: <a href="domain-4.html#t4-1">4.1 System prompts</a> · <a href="domain-4.html#t4-2">4.2 Few-shot prompting</a> · <a href="domain-4.html#t4-3">4.3 Structured output</a> · <a href="domain-4.html#t4-4">4.4 Validation &amp; retry loops</a> · <a href="domain-4.html#t4-5">4.5 Batch processing</a> · <a href="domain-4.html#t4-6">4.6 Multi-pass review</a> · <a href="domain-4.html#dq4">Domain 4 questions</a></p></section>
+        <section class="chapter" id="t4-1">
+  <div class="tag">Domain 4 · Task 4.1</div>
+  <h2>4.1 — System Prompts with Explicit Criteria</h2>
+
+  <h3 id="t4-1-s1">Key points</h3>
+  <ul>
+    <li>The <strong>system prompt</strong> carries the standing instructions applied to every input. In a review task it must spell out <strong>what to flag</strong> and <strong>what to skip</strong> as concrete categories.</li>
+    <li><strong>Vague instructions</strong> ("be conservative", "only report high-confidence findings", "use your best judgement") give the model no rule it can act on. The lesson calls relying on them the biggest single mistake in production prompt engineering.</li>
+    <li>"Conservative" means different things in different contexts; "high-confidence" is a subjective bar the model cannot calibrate.</li>
+    <li><strong>Explicit categorical criteria</strong> beat both vague wording and confidence-based filtering. Example rules: report bugs and security vulnerabilities; skip minor style preferences and local conventions; flag a comment <em>only</em> when what it claims contradicts what the code actually does.</li>
+    <li><strong>False-positive trust problem:</strong> developers judge the tool as a whole. If one category is often wrong (e.g. 40% wrong comment flags), developers start ignoring <em>all</em> categories, even a 98%-accurate security category.</li>
+    <li><strong>Trust recovery:</strong> temporarily <strong>disable</strong> the noisy category, rework its prompt with concrete code examples, and turn it back on only when its <strong>precision</strong> (share of its flags that are correct) has improved. Trust in the remaining categories comes back as soon as the noise stops.</li>
+    <li><strong>Severity calibration</strong> needs <strong>code examples per level</strong>, not prose definitions. Prose like "could cause system failures" forces interpretation; a real code pattern labelled with its severity gives consistent classification across runs.</li>
+    <li><strong>Self-reported confidence is poorly calibrated</strong>: the model is often sure of wrong findings and unsure of right ones. Confidence is useful for <em>routing</em> uncertain findings to humans (4.6), but only <strong>after</strong> criteria are defined. Order: explicit criteria first, confidence routing second — never skip step one.</li>
+  </ul>
+
+  <h3 id="t4-1-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>System prompt</td><td>Fixed instructions the model applies to every request in the application.</td></tr>
+      <tr><td>Explicit categorical criteria</td><td>Named categories of things to report and things to ignore, plus specific triggers for each.</td></tr>
+      <tr><td>Vague instruction</td><td>Wording like "be careful" or "be conservative" that sounds sensible but defines no decision rule.</td></tr>
+      <tr><td>False positive</td><td>A finding the tool reports that is actually wrong.</td></tr>
+      <tr><td>Precision</td><td>Of the findings a category produces, the fraction that are correct.</td></tr>
+      <tr><td>Severity level</td><td>A rank (e.g. critical / major / minor) describing how serious a finding is.</td></tr>
+      <tr><td>Severity calibration</td><td>Anchoring each level with real code snippets so the model classifies the same way every time.</td></tr>
+      <tr><td>Confidence-based filtering</td><td>Keeping only findings the model says it is sure about — unreliable because self-confidence is not calibrated.</td></tr>
+      <tr><td>Confidence-based routing</td><td>Sending low-confidence findings to a person; valid only as a second layer on top of explicit criteria.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-1-s3">How it works</h3>
+  <ol>
+    <li>Replace vague phrases with named categories: what to report, what to skip, and the precise trigger for borderline categories (e.g. comment flags only on claim-vs-behaviour contradiction).</li>
+    <li>Give each severity level at least one concrete code pattern (e.g. critical = user input interpolated straight into a SQL string; minor = mixed naming styles in one module).</li>
+    <li>Measure false-positive rate per category on a fixed test set.</li>
+    <li>Any category with a high false-positive rate (build exercise uses &gt;25%) is switched off temporarily.</li>
+    <li>Iterate on that category's criteria with concrete examples; re-enable only when precision meets the target.</li>
+    <li>Only then add confidence scores to route uncertain findings to humans.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Approach</th><th>Effect on precision</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>"Be conservative" / "high-confidence only"</td><td>None — no actionable rule</td><td>Wrong answer</td></tr>
+      <tr><td>Confidence threshold as the filter</td><td>Unreliable — confidence not calibrated</td><td>Wrong as primary fix</td></tr>
+      <tr><td>Explicit categories + code examples</td><td>Large, consistent improvement</td><td>Correct first step</td></tr>
+      <tr><td>Disable noisy category while fixing it</td><td>Restores trust system-wide</td><td>Correct for trust collapse</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-1-s4">Practical example</h3>
+  <div class="ex">
+    <p>A ticket-triage team's review bot says "only flag important problems". Its "outdated docstring" flags are wrong about half the time and engineers have stopped reading any of its output.</p>
+    <pre><code>REPORT:
+- Logic bugs, unhandled errors, security vulnerabilities
+- Docstrings ONLY when the documented behaviour contradicts the code
+SKIP:
+- Naming/formatting preferences, team-local conventions
+SEVERITY:
+critical: cursor.execute("DELETE FROM t WHERE id=" + req.args["id"])
+major:    except Exception: pass   # error silently swallowed
+minor:    getUser() and get_user() in the same file</code></pre>
+    <p>They also pause the docstring category entirely until a test set shows its precision is acceptable, then turn it back on.</p>
+  </div>
+
+  <h3 id="t4-1-s5">Important things to remember</h3>
+  <ul>
+    <li>Vague instructions appear as wrong options precisely because they sound reasonable.</li>
+    <li>Trust is all-or-nothing across categories; one noisy category poisons the rest.</li>
+    <li>Code examples &gt; prose for severity definitions.</li>
+    <li>Criteria first, confidence routing second.</li>
+  </ul>
+
+  <h3 id="t4-1-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Add 'be conservative' / 'only report high-confidence findings'" → gives no decision rule, precision does not improve → define explicit flag/skip categories.</li>
+      <li>"Set a confidence threshold to cut false positives" → self-confidence is poorly calibrated → explicit criteria with code examples; confidence only for routing afterwards.</li>
+      <li>"Keep every category live while tuning the noisy one" → continued noise keeps trust collapsed for all categories → temporarily disable the noisy category.</li>
+      <li>"Describe severity levels in prose" → model must interpret the prose → show code patterns per level.</li>
+      <li>"Move to a bigger model / add a verifier pass" → does not fix undefined criteria → rewrite the criteria.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-1-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Write a vague review prompt; run it on 5 snippets (bugs, security, style). Expect inconsistent severities and run-to-run variation.</li>
+    <li>Rewrite with explicit report/skip categories and the comment-contradiction trigger.</li>
+    <li>Add at least one code snippet per severity level (critical, major, minor).</li>
+    <li>Compare false-positive rates on the same set — target: vague ~30–50% inconsistency, explicit &lt;15%, stable across reruns.</li>
+    <li>Disable any category above 25% false positives; document refinements and a re-enable plan with target rates.</li>
+  </ol>
+
+  <h3 id="t4-1-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Explicit categorical criteria always outperform vague instructions and confidence filtering.</li>
+      <li>One high-false-positive category destroys trust in all categories.</li>
+      <li>Fix trust by pausing the bad category, refining, and re-enabling on improved precision.</li>
+      <li>Calibrate severity with code examples, not descriptions.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-1-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>"Be conservative"</strong> → always a wrong answer</li>
+      <li><strong>"High-confidence only"</strong> → tempting trap, not a fix</li>
+      <li><strong>False positives in one category</strong> → trust lost everywhere</li>
+      <li><strong>Trust recovery</strong> → disable noisy category temporarily</li>
+      <li><strong>Re-enable</strong> → only once precision improves</li>
+      <li><strong>Severity</strong> → code examples per level</li>
+      <li><strong>Confidence</strong> → routing aid, never a substitute for criteria</li>
+      <li><strong>Comment flags</strong> → only when claim contradicts actual behaviour</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t4-2">
+  <div class="tag">Domain 4 · Task 4.2</div>
+  <h2>4.2 — Few-Shot Prompting</h2>
+
+  <h3 id="t4-2-s1">Key points</h3>
+  <ul>
+    <li><strong>Few-shot prompting</strong> = putting a handful of worked examples (input → desired output, ideally with <strong>reasoning</strong>) into the prompt.</li>
+    <li>It is the <strong>most effective technique for consistent, well-formatted output</strong>; extra instructions, confidence thresholds and temperature tweaks all do less. When output is inconsistent, reach for few-shot first.</li>
+    <li><strong>Three triggers</strong> for adding examples:
+      <ol>
+        <li>Detailed format instructions still give <strong>inconsistent formatting</strong> (list one run, table the next, prose the next).</li>
+        <li><strong>Inconsistent judgement on ambiguous cases</strong> (same pattern rated critical in one file, minor in another; same intent routed to different tools depending on wording).</li>
+        <li><strong>Empty/null fields for data that is in the document</strong> but in an unexpected form (narrative text, spread across paragraphs, numbers written as words).</li>
+      </ol>
+    </li>
+    <li><strong>How many:</strong> <strong>2–4 targeted examples</strong> (exam guide v1.0). Fewer than 2 sets no pattern; far more than 4 burns tokens without proportional gain.</li>
+    <li>Pick examples that cover the <strong>specific failing/ambiguous cases</strong> — not random easy ones.</li>
+    <li><strong>Include reasoning</strong>: say why this choice beat the plausible alternatives. Reasoning lets the model <strong>generalise</strong> a principle (e.g. "a specific identifier routes to the specific lookup tool") instead of surface-matching.</li>
+    <li><strong>Reduces hallucination in extraction</strong>: showing correct extraction from varied structures (tables vs narrative, inline citations vs bibliographies, headers vs embedded text) teaches the model to handle variety without inventing values.</li>
+    <li><strong>Reduces false positives in review</strong>: examples contrasting benign patterns with genuine defects (e.g. harmless variable shadowing in a narrow scope = minor/style) teach what to ignore while still catching real problems.</li>
+  </ul>
+
+  <h3 id="t4-2-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Few-shot example</td><td>A sample input with the exact output you want, placed in the prompt for the model to imitate.</td></tr>
+      <tr><td>Reasoning in examples</td><td>A short "why" explaining the chosen output over alternatives; the part that drives generalisation.</td></tr>
+      <tr><td>Targeted example</td><td>An example chosen to cover a known failure or ambiguous case.</td></tr>
+      <tr><td>Narrative extraction</td><td>Pulling fields from running prose (e.g. "forty copies at six pounds each") rather than a table.</td></tr>
+      <tr><td>Variable shadowing</td><td>An inner variable with the same name as an outer one; often harmless style, sometimes a real bug.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-2-s3">How it works</h3>
+  <p><strong>Match the problem to the technique</strong> (frequently tested):</p>
+  <table>
+    <thead><tr><th>Problem</th><th>Correct technique</th></tr></thead>
+    <tbody>
+      <tr><td>Inconsistent output formatting</td><td>Few-shot examples</td></tr>
+      <tr><td>Malformed JSON</td><td>tool_use with a JSON schema (4.3)</td></tr>
+      <tr><td>Invented values for missing fields</td><td>Optional / nullable schema fields (4.3)</td></tr>
+      <tr><td>Wrong tool chosen</td><td>Improve tool descriptions first, then few-shot</td></tr>
+      <tr><td>Info missed in narrative text</td><td>Few-shot showing narrative extraction</td></tr>
+      <tr><td>Line items don't sum to total</td><td>Validation-retry loop (4.4)</td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li>Run a baseline and log which fields/cases fail on which document types (diagnose before prescribing).</li>
+    <li>Write 2–4 examples aimed at exactly those failures, each with input, output and reasoning.</li>
+    <li>Re-run the same set and compare empty-field rate, format consistency and accuracy.</li>
+    <li>Problems that do not improve (e.g. fabrication of truly missing data) need a different technique.</li>
+  </ol>
+
+  <h3 id="t4-2-s4">Practical example</h3>
+  <div class="ex">
+    <p>A travel-expense extractor fills amounts from receipt tables but leaves them blank when an email says "two nights at ninety euros a night".</p>
+    <pre><code>Example 2 (narrative source)
+Input: "...stayed two nights at ninety euros a night, breakfast included..."
+Output: {"nights": 2, "rate": 90.00, "currency": "EUR", "total": 180.00}
+Reasoning: Quantity and unit price are written as words inside a sentence,
+not a table. Convert words to numbers; total = nights x rate. Breakfast is
+included in the rate, so no separate line item is created.</code></pre>
+    <p>Together with one table example and one mixed-layout example, this gives three targeted examples.</p>
+  </div>
+
+  <h3 id="t4-2-s5">Important things to remember</h3>
+  <ul>
+    <li>"Add more instructions" vs "add few-shot examples" → almost always examples.</li>
+    <li>Instructions <em>describe</em> the format; examples <em>show</em> it.</li>
+    <li>Examples without reasoning teach only surface pattern matching.</li>
+    <li>Few-shot will not fix fabrication of genuinely absent data — that is a schema problem.</li>
+  </ul>
+
+  <h3 id="t4-2-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Add more detailed format instructions" → restating the format rarely helps → add a few examples showing the exact format.</li>
+      <li>"Add many examples covering every variant" → token waste, little gain → 2–4 targeted examples with reasoning.</li>
+      <li>"Use a confidence threshold for inconsistent judgement" → poorly calibrated, ignores root cause → examples demonstrating the right call on ambiguous cases.</li>
+      <li>"Pre-convert narrative into tables / bigger context / retry empty fields" for narrative misses → not the first move → few-shot with table and narrative examples.</li>
+      <li>"Few-shot for malformed JSON / sum mismatches" → wrong tool → tool_use schema / validation loop.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-2-s7">Current state vs exam guide</h3>
+  <p>Anthropic's current prompting guidance (checked Oct 2026) suggests <strong>3–5</strong> examples. Exam guide v1.0 says <strong>2–4</strong> — <strong>answer 2–4 on the exam</strong>.</p>
+
+  <h3 id="t4-2-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Baseline: detailed instructions, no examples, 10 documents (tables, narrative, mixed). Expect narrative fields empty and format drift.</li>
+    <li>Log failing fields per document type (e.g. dates missed in prose, amounts in words, embedded line items).</li>
+    <li>Write 3 examples (table, narrative, mixed), each with reasoning on how the data was found.</li>
+    <li>Re-run; verify fewer empty fields (biggest gain on previously failing types) and consistent format.</li>
+    <li>Build a decision matrix: what few-shot fixed vs what still needs schema changes or validation loops.</li>
+  </ol>
+
+  <h3 id="t4-2-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Few-shot is the first-choice fix for inconsistency.</li>
+      <li>Three triggers: format drift, ambiguous judgements, empty fields for present data.</li>
+      <li>2–4 targeted examples, each with reasoning.</li>
+      <li>Also cuts hallucination in extraction and false positives in review.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-2-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Inconsistent format</strong> → few-shot, not more instructions</li>
+      <li><strong>Example count (exam)</strong> → 2–4</li>
+      <li><strong>Reasoning in examples</strong> → enables generalisation</li>
+      <li><strong>Empty fields, data present in prose</strong> → narrative extraction examples</li>
+      <li><strong>Malformed JSON</strong> → tool_use, not few-shot</li>
+      <li><strong>Fabricated missing values</strong> → nullable fields, not few-shot</li>
+      <li><strong>Wrong tool selection</strong> → better descriptions first</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t4-3">
+  <div class="tag">Domain 4 · Task 4.3</div>
+  <h2>4.3 — Structured Output with Tool Use</h2>
+
+  <h3 id="t4-3-s1">Key points</h3>
+  <ul>
+    <li><strong>Structured output</strong> = a reply matching a fixed shape defined by a <strong>JSON schema</strong> (fields, types, which are required).</li>
+    <li><strong>Two-tier reliability hierarchy</strong> (exam guide): <strong>1) tool_use with JSON schemas</strong> (Claude replies by calling a tool; arguments fill the schema) → <strong>2) prompt-based JSON</strong> (asking for JSON in text — no structural guarantee; will periodically be malformed in production).</li>
+    <li>tool_use eliminates <strong>syntax errors</strong> (missing brackets, trailing commas, unquoted keys) but <strong>not semantic errors</strong>:
+      <ul>
+        <li><strong>Sum discrepancies</strong> — line items don't add up to the stated total.</li>
+        <li><strong>Field placement errors</strong> — e.g. a date in an amount field when both are strings.</li>
+        <li><strong>Fabrication</strong> — invented values for required fields the source lacks.</li>
+      </ul>
+      Semantic checks need extra logic (4.4).
+    </li>
+    <li><strong>tool_choice — three modes (exam):</strong>
+      <ul>
+        <li><code>"auto"</code> (default): model may call a tool <em>or</em> reply in text — can skip the tool. Use when a conversational answer is legitimate.</li>
+        <li><code>"any"</code>: must call <em>some</em> tool, model picks which. Use for <strong>several extraction schemas + unknown document type</strong> → guaranteed structure, flexible selection.</li>
+        <li><code>{"type":"tool","name":"…"}</code>: must call that named tool. Use to force a <strong>mandatory first step</strong> (e.g. metadata extraction before enrichment). Maximum control, zero flexibility.</li>
+      </ul>
+    </li>
+    <li>tool_choice is <strong>per request</strong>. After a forced call, send the next request with <code>auto</code> (or omit it) — otherwise the model is forced to call the same tool again and you loop.</li>
+    <li><strong>Schema design for production:</strong>
+      <ul>
+        <li><strong>Optional/nullable fields</strong> for info a document may lack — the <strong>primary defence against fabrication</strong>. Required fields pressure the model to invent; nullable lets it return null honestly. Keep always-present fields required.</li>
+        <li><strong>"unclear" enum value</strong> for genuinely ambiguous sources, so the model isn't forced to pick a wrong class.</li>
+        <li><strong>"other" + detail string</strong> for extensible categories (captures unforeseen cases).</li>
+        <li><strong>Format normalisation rules in the prompt</strong> (ISO 8601 dates, decimal amounts without symbols): the schema enforces structure, the prompt enforces formatting consistency.</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h3 id="t4-3-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>JSON schema</td><td>Definition of allowed fields, their types and which are required.</td></tr>
+      <tr><td>tool_use (for output)</td><td>Defining an "extraction tool" whose input schema is the shape you want; the model's call arguments are the output.</td></tr>
+      <tr><td>Prompt-based JSON</td><td>Asking for JSON in plain text; no guarantee it parses.</td></tr>
+      <tr><td>Syntax error</td><td>Output that is not valid JSON or breaks the schema's structure.</td></tr>
+      <tr><td>Semantic error</td><td>Valid JSON whose values are wrong (bad sums, wrong field, invented data).</td></tr>
+      <tr><td>tool_choice</td><td>Request parameter controlling whether/which tool must be called.</td></tr>
+      <tr><td>Nullable field</td><td>Type includes null, e.g. <code>["string","null"]</code>, allowing an honest "not present".</td></tr>
+      <tr><td>Enum</td><td>A field limited to a fixed list of values.</td></tr>
+      <tr><td>strict: true</td><td>Newer tool-definition flag that guarantees schema-valid tool inputs server-side.</td></tr>
+      <tr><td>output_config.format</td><td>Newer control that constrains the response itself (not a tool call) to a JSON shape.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-3-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Need</th><th>tool_choice</th></tr></thead>
+    <tbody>
+      <tr><td>Model may legitimately chat instead</td><td><code>auto</code></td></tr>
+      <tr><td>Guaranteed structured output, doc type unknown, several schemas</td><td><code>any</code></td></tr>
+      <tr><td>A specific step must run first</td><td><code>{"type":"tool","name":"extract_metadata"}</code></td></tr>
+      <tr><td>Next request after the forced step</td><td>back to <code>auto</code> / omit</td></tr>
+    </tbody>
+  </table>
+  <ol>
+    <li>Define the extraction tool(s) with a schema: always-present fields required, possibly-missing fields nullable.</li>
+    <li>Add "unclear" and "other" (+ detail string) to category enums.</li>
+    <li>Put normalisation rules (date/currency formats) in the prompt.</li>
+    <li>Choose tool_choice per request.</li>
+    <li>Validate semantics separately (4.4).</li>
+  </ol>
+
+  <h3 id="t4-3-s4">Practical example</h3>
+  <div class="ex">
+    <pre><code>{
+  "name": "extract_shipping_doc",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "doc_id":      { "type": "string" },
+      "carrier":     { "type": "string" },
+      "customs_ref": { "type": ["string", "null"] },
+      "doc_kind":    { "type": "string",
+                       "enum": ["bill_of_lading", "packing_list", "unclear", "other"] },
+      "doc_kind_detail": { "type": ["string", "null"] }
+    },
+    "required": ["doc_id", "carrier", "doc_kind"]
+  }
+}</code></pre>
+    <p>A logistics firm receives unsorted scans and offers three extraction tools with <code>tool_choice: {"type":"any"}</code>. Domestic shipments have no customs reference, so <code>customs_ref</code> is nullable rather than required — the model returns null instead of inventing one. A sum check on package weights still runs afterwards.</p>
+  </div>
+
+  <h3 id="t4-3-s5">Important things to remember</h3>
+  <ul>
+    <li>Schema guarantees structure, not correctness.</li>
+    <li>"auto" is not a guarantee of a tool call.</li>
+    <li>Forced tool_choice must be reset on the following request.</li>
+    <li>Making every field required to "ensure completeness" causes fabrication.</li>
+    <li>"Don't make things up" in the prompt does not beat a required field — fix the schema.</li>
+  </ul>
+
+  <h3 id="t4-3-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"tool_use with a schema prevents all extraction errors" → only syntax errors → add semantic validation.</li>
+      <li>"Use auto to guarantee a tool call" → auto can reply in text → use any (unknown type) or forced tool.</li>
+      <li>"Make all fields required for completeness" → forces invented values → nullable for fields that may be missing.</li>
+      <li>"Lower temperature / switch to prompt-based JSON / add a logging check" to stop invented values → doesn't remove the pressure → nullable fields.</li>
+      <li>"Leave forced tool_choice on for the whole conversation" → model keeps calling the same tool → reset to auto.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-3-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Since the guide, the API added <code>strict: true</code> on tool definitions (the guide's appendix calls it strict mode for syntax-error elimination) and <code>output_config.format</code> (constrains the response itself). Current docs guarantee schema-valid tool inputs only with strict: true.</li>
+    <li>Docs list a fourth mode, <code>{"type":"none"}</code> (blocks tool calls; default when no tools passed). <strong>Exam: answer with three modes.</strong></li>
+    <li>As of Nov 2026, docs say certain newer models (Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5, Fable 5.1, Mythos 5.1) reject forced <code>any</code>/<code>tool</code> with a 400; manual extended thinking rejects both on any model. Documented alternative: <code>auto</code> + <code>strict: true</code>, or <code>output_config.format</code>.</li>
+    <li><strong>Exam answer still:</strong> two-tier hierarchy; "any" for guaranteed structured output with unknown document type.</li>
+  </ul>
+
+  <h3 id="t4-3-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Define an extraction tool: 3 required fields, 3 nullable fields, an enum including "unclear" and "other", plus an "other" detail string.</li>
+    <li>Run with <code>auto</code>; observe at least one text-only reply (no tool call).</li>
+    <li>Switch to <code>any</code>; verify every response has stop_reason <code>tool_use</code>.</li>
+    <li>Force <code>{"type":"tool","name":"extract_metadata"}</code>; verify that exact tool is always called.</li>
+    <li>Process 5 documents (2 missing data); verify nullable fields return null, nothing invented.</li>
+  </ol>
+
+  <h3 id="t4-3-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>tool_use + schema &gt; prompt-based JSON for reliability.</li>
+      <li>Schema stops syntax errors, not semantic ones.</li>
+      <li>Nullable fields are the main anti-fabrication measure.</li>
+      <li>auto = may skip; any = must call one (model picks); forced = must call named tool.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-3-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Unknown doc type, guaranteed structure</strong> → tool_choice "any"</li>
+      <li><strong>Mandatory first step</strong> → forced named tool</li>
+      <li><strong>After forced call</strong> → reset to auto</li>
+      <li><strong>Invented values</strong> → make field nullable</li>
+      <li><strong>Ambiguous category</strong> → "unclear" enum value</li>
+      <li><strong>Unforeseen category</strong> → "other" + detail string</li>
+      <li><strong>Date/currency format</strong> → normalisation rule in prompt</li>
+      <li><strong>Exam modes</strong> → three (ignore "none")</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t4-4">
+  <div class="tag">Domain 4 · Task 4.4</div>
+  <h2>4.4 — Validation, Retry, and Feedback Loops</h2>
+
+  <h3 id="t4-4-s1">Key points</h3>
+  <ul>
+    <li>Production extraction fails: odd formats, totals that don't add up, values in the wrong field. A <strong>validation-retry loop</strong> lets the pipeline correct itself.</li>
+    <li><strong>Schema syntax errors</strong> (malformed JSON, missing required fields, wrong types) → removed by tool_use with schemas (strict: true). <strong>Semantic errors</strong> (sums mismatch, dates out of order, values in wrong fields) → need validation logic outside the schema; retry loops target these. A schema cannot express "these two numbers must agree".</li>
+    <li><strong>Retry-with-error-feedback</strong> sends three things: <strong>(1) the original document</strong>, <strong>(2) the failed extraction</strong>, <strong>(3) the specific validation error</strong>. A naive retry with no error usually repeats the mistake.</li>
+    <li><strong>Retry effectiveness boundary</strong> (most-tested concept here) — a retry can only re-look at what it was given.
+      <ul>
+        <li><strong>Retries work for:</strong> format mismatches, structural output errors (wrong field, bad nesting), misplaced values, mathematical errors (missed line item).</li>
+        <li><strong>Retries do not work for:</strong> information absent from the source, data only in an external document not supplied, knowledge the model lacks.</li>
+        <li>Absent info → <strong>human review</strong>, or <strong>null</strong> if the schema allows it. Decide whether a failure is fixable <em>before</em> retrying.</li>
+      </ul>
+    </li>
+    <li><strong>Self-correction in the schema:</strong>
+      <ul>
+        <li><code>calculated_total</code> vs <code>stated_total</code> (+ a discrepancy boolean) — mismatch is visible without external logic.</li>
+        <li><code>conflict_detected</code> booleans — when the source contradicts itself (e.g. "due in 30 days" vs "net 60"), extract both and flag; never silently pick one, and don't retry (the conflict is in the source) — route to review.</li>
+      </ul>
+    </li>
+    <li><strong>detected_pattern</strong> fields on review findings record which code construct triggered each finding. Analyse <strong>dismissed findings by pattern</strong>; frequently dismissed patterns need prompt refinement. Loop: extract → validate → collect dismissals → refine → repeat.</li>
+    <li><strong>Pydantic</strong> as the validation layer (Python): parsing enforces structure (types, required, enums); <strong>validators</strong> enforce semantics (cross-field arithmetic, date order). Failures come back as one <code>ValidationError</code> with per-field messages — ready to paste into the retry prompt. Pydantic is not redundant with tool_use.</li>
+  </ul>
+
+  <h3 id="t4-4-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Validation</td><td>Checking extracted fields against rules (types, sums, ordering, enums).</td></tr>
+      <tr><td>Semantic validation error</td><td>Correct structure, wrong values.</td></tr>
+      <tr><td>Naive retry</td><td>Asking again without saying what went wrong.</td></tr>
+      <tr><td>Retry-with-error-feedback</td><td>Re-request including source, prior output and the exact error.</td></tr>
+      <tr><td>Retry effectiveness boundary</td><td>The line between errors a retry can fix (info present) and can't (info absent).</td></tr>
+      <tr><td>calculated_total / stated_total</td><td>Model's own sum vs the document's printed total, extracted side by side.</td></tr>
+      <tr><td>conflict_detected</td><td>Boolean flagging contradictory statements within the source.</td></tr>
+      <tr><td>detected_pattern</td><td>Field naming the code construct behind a finding; feeds dismissal analysis.</td></tr>
+      <tr><td>Pydantic validator</td><td>Python rule (e.g. <code>model_validator</code>) enforcing business logic a JSON schema cannot.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-4-s3">How it works</h3>
+  <ol>
+    <li>Extract with tool_use (structure guaranteed).</li>
+    <li>Validate: completeness, numeric consistency, enum validity, date ordering. Produce specific "expected X, found Y" messages.</li>
+    <li>Classify each failure: <strong>fixable</strong> (info is in the document) vs <strong>unfixable</strong> (absent/external/unknown) vs <strong>source conflict</strong>.</li>
+    <li>Fixable → retry with document + failed extraction + specific error (typically 1–2 retries).</li>
+    <li>Unfixable → null (if allowed) or human review. Source conflict → extract both values, flag, review.</li>
+    <li>Log detected_pattern and dismissals; refine prompts for high-dismissal patterns.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Failure</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>Line items sum ≠ total, missed item on the page</td><td>Retry with the discrepancy message</td></tr>
+      <tr><td>Wrong date format / value in wrong field</td><td>Retry with the specific error</td></tr>
+      <tr><td>Field not present anywhere in source</td><td>Human review or null — no retry</td></tr>
+      <tr><td>Value lives in an unsupplied external doc</td><td>No retry; supply the doc or review</td></tr>
+      <tr><td>Source contradicts itself</td><td>Capture both + conflict flag → review</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-4-s4">Practical example</h3>
+  <div class="ex">
+    <pre><code>class Shipment(BaseModel):
+    ship_date: date
+    delivery_date: date
+
+    @model_validator(mode="after")
+    def dates_in_order(self):
+        if self.delivery_date &lt; self.ship_date:
+            raise ValueError(f"delivery_date {self.delivery_date} is before ship_date {self.ship_date}")
+        return self</code></pre>
+    <p>A freight pipeline catches the <code>ValidationError</code>, then sends back: the original manifest, the JSON it extracted, and the line "delivery_date 2026-03-02 is before ship_date 2026-03-09". The model notices it swapped the two dates and corrects them. A second manifest that never mentions a delivery date is not retried — it goes to the review queue.</p>
+  </div>
+
+  <h3 id="t4-4-s5">Important things to remember</h3>
+  <ul>
+    <li>Always include the <em>specific</em> error in a retry.</li>
+    <li>No number of retries creates absent information.</li>
+    <li>Contradictions in the source are not retry problems.</li>
+    <li>Schema = structure; validators = business rules; retry loop handles failures from either.</li>
+  </ul>
+
+  <h3 id="t4-4-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Retry everything — extraction is non-deterministic" → can't conjure missing data → retry only fixable errors; absent data to review/null.</li>
+      <li>"Retry with the same prompt" → repeats the mistake → include document, failed output and specific error.</li>
+      <li>"Ask the model to re-read and find the missing field" → if it isn't there, you get fabrication → human review.</li>
+      <li>"Pick one of two contradictory values" or "retry the conflict" → guesswork → extract both, set conflict flag, route to review.</li>
+      <li>"Pydantic is redundant once tool_use enforces a schema" → schema can't express cross-field rules → keep validators.</li>
+      <li>"Send every failure to humans" when staff time is scarce → wastes reviewers on self-fixable errors → retry the fixable ones first.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-4-s7">Current state vs exam guide</h3>
+  <p>Checked Oct 2026: the Python SDK's <code>client.messages.parse(..., output_format=Model)</code> returns validated Pydantic objects via <code>parsed_output</code>, and <code>strict: true</code> guarantees schema-conformant tool inputs server-side. Neither replaces semantic validation — the exam answer (validate + retry-with-feedback + boundary) is unchanged. The exam guide's own exercise names Pydantic or JSON schema validation as the trigger for the feedback retry.</p>
+
+  <h3 id="t4-4-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Schema with calculated_total, stated_total, total_discrepancy, conflict_detected and detected_pattern fields.</li>
+    <li>Validation function: completeness, sum consistency, enum validity, date order — returns specific expected-vs-found messages.</li>
+    <li>Retry loop sending document + failed JSON + error string; confirm correction.</li>
+    <li>Test 5 docs: 2 fixable (fixed in 1–2 retries), 3 with absent info (flagged, not retried).</li>
+    <li>Log detected_pattern frequency and dismissal rate; prioritise high-dismissal patterns for refinement.</li>
+  </ol>
+
+  <h3 id="t4-4-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Retry = original document + failed extraction + specific error.</li>
+      <li>Know the boundary: fixable (present) vs unfixable (absent).</li>
+      <li>Build self-checks into the schema (totals, conflict flags).</li>
+      <li>detected_pattern + dismissal data drive systematic prompt improvement.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-4-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Retry payload</strong> → doc + failed output + exact error</li>
+      <li><strong>Naive retry</strong> → same mistake again</li>
+      <li><strong>Absent info</strong> → human review / null, never retry</li>
+      <li><strong>Sum mismatch, item on page</strong> → retry with feedback</li>
+      <li><strong>Source contradicts itself</strong> → conflict_detected + review</li>
+      <li><strong>calculated vs stated total</strong> → built-in discrepancy flag</li>
+      <li><strong>detected_pattern</strong> → analyse dismissals by construct</li>
+      <li><strong>Pydantic</strong> → semantic rules + per-field errors</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t4-5">
+  <div class="tag">Domain 4 · Task 4.5</div>
+  <h2>4.5 — Batch Processing Strategies</h2>
+
+  <h3 id="t4-5-s1">Key points</h3>
+  <ul>
+    <li>The <strong>Message Batches API</strong> accepts many requests in one submission and returns results later — a <strong>cost tool with hard constraints</strong>.</li>
+    <li><strong>Facts:</strong> <strong>50% cheaper</strong> than synchronous calls; <strong>up to 24-hour</strong> processing window (could be minutes); <strong>no latency SLA</strong>; <strong>no multi-turn tool calling</strong> inside one batch request; <strong><code>custom_id</code></strong> on each request to match responses.</li>
+    <li><strong>Matching rule</strong> (most tested): <strong>blocking</strong> workflows (someone/something waits) → <strong>synchronous</strong>; <strong>latency-tolerant</strong> workflows (results used later) → <strong>batch</strong>.
+      <ul>
+        <li>Blocking: pre-merge CI checks, real-time code review feedback, anything that blocks a developer.</li>
+        <li>Latency-tolerant: overnight tech-debt reports, weekly audit summaries, nightly test generation, bulk document extraction.</li>
+      </ul>
+    </li>
+    <li><strong>Tool limitation:</strong> a batch item cannot call a tool, get its result and continue (no agentic loop). Any step that needs mid-request tool execution must run synchronously.</li>
+    <li><strong>SLA planning:</strong> plan for the full 24 hours (a maximum, not a promise). Batches that overrun come back <strong>expired</strong> — treat as failures to resubmit. Work backwards: e.g. 30 h SLA − 24 h worst case = 6 h buffer; submit <strong>every 4 hours</strong> (a 6-hour cadence leaves zero margin, since a just-missed document waits 6 h + 24 h = 30 h).</li>
+    <li><strong>Failure handling:</strong> (1) identify failures by <code>custom_id</code> (result types <code>errored</code> or <code>expired</code>); (2) <strong>resubmit only the failures, modified</strong> — chunk oversized documents, simplify prompts for odd structures, add format-specific few-shot examples, raise max_tokens; never resubmit the whole batch (pays again for successes); (3) refine prompts on a sample first.</li>
+    <li><strong>Prompt refinement before submission:</strong> iterate on 5–10 representative documents (formats, edge cases, types) until accuracy is high, then submit the full batch. First-pass rate drives cost: 90% of 1,000 = 100 retries; 60% = 400 retries (4×).</li>
+    <li>Results arrive as <strong>JSONL</strong> (one JSON object per line); poll until <code>processing_status</code> is <code>"ended"</code>, then iterate the results.</li>
+  </ul>
+
+  <h3 id="t4-5-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Message Batches API</td><td>Asynchronous bulk submission of requests at half price, results within 24 h.</td></tr>
+      <tr><td>Synchronous call</td><td>Send one request and wait for its answer.</td></tr>
+      <tr><td>Blocking workflow</td><td>A person or process is waiting on the result.</td></tr>
+      <tr><td>Latency-tolerant workflow</td><td>Result is consumed later; waiting costs nothing.</td></tr>
+      <tr><td>SLA</td><td>Service level agreement — a promised delivery time. Batches have none.</td></tr>
+      <tr><td>custom_id</td><td>Unique ID per batch request used to pair it with its result.</td></tr>
+      <tr><td>expired</td><td>Result type for a request not processed within the 24 h window.</td></tr>
+      <tr><td>JSONL</td><td>One JSON object per line; the batch results format.</td></tr>
+      <tr><td>Sample set</td><td>5–10 representative documents used to tune prompts before the full run.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-5-s3">How it works</h3>
+  <ol>
+    <li>Classify each workflow: is anyone waiting? Yes → synchronous. No → batch candidate.</li>
+    <li>Does any step need a client tool's result mid-request? → that step runs synchronously (or resolve the data before submission / between batches).</li>
+    <li>Tune prompts on a 5–10 document sample.</li>
+    <li>Compute submission cadence from SLA − 24 h buffer; submit more often than the buffer.</li>
+    <li>Submit with unique custom_ids; poll until ended; read JSONL results.</li>
+    <li>Collect errored/expired custom_ids; resubmit only those with targeted changes (new custom_id like <code>doc-17-retry-1</code>).</li>
+  </ol>
+  <table>
+    <thead><tr><th>Workflow</th><th>API</th></tr></thead>
+    <tbody>
+      <tr><td>Pre-merge PR check, dev waiting</td><td>Synchronous</td></tr>
+      <tr><td>IDE / real-time review feedback</td><td>Synchronous</td></tr>
+      <tr><td>Nightly test generation</td><td>Batch</td></tr>
+      <tr><td>Weekly audit summary</td><td>Batch</td></tr>
+      <tr><td>Overnight extraction of 10,000 docs</td><td>Batch</td></tr>
+      <tr><td>Overnight job that must query an internal DB mid-item</td><td>That step synchronous</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-5-s4">Practical example</h3>
+  <div class="ex">
+    <p>An insurer must return claim-form extractions within <strong>36 hours</strong> of receipt. Buffer = 36 − 24 = 12 h. Submitting every 12 h leaves no margin (12 h wait + 24 h processing = 36 h), so they submit every 8 h. Agents' live chat assistant stays synchronous because a customer is waiting.</p>
+    <pre><code>for await (const r of client.messages.batches.results(batchId)) {
+  if (r.result.type === "errored" || r.result.type === "expired") retry.push(r.custom_id);
+}
+// resubmit only `retry`, chunked / with larger max_tokens</code></pre>
+  </div>
+
+  <h3 id="t4-5-s5">Important things to remember</h3>
+  <ul>
+    <li>"Results usually come fast" is irrelevant — design for 24 h.</li>
+    <li>Expired = failure; resubmit.</li>
+    <li>Never resubmit successful items.</li>
+    <li>Cost savings never justify making a blocking workflow wait.</li>
+  </ul>
+
+  <h3 id="t4-5-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Move everything to batch for 50% savings" → blocking work could wait 24 h → batch only latency-tolerant work.</li>
+      <li>"Batch with polling / timeout fallback for pre-merge checks" → still no latency guarantee → keep it synchronous.</li>
+      <li>"Batch results usually arrive quickly, so it's fine" → no SLA → plan for 24 h.</li>
+      <li>"Batch a job that must run your own tool mid-request" → request ends at tool_use → synchronous step or pre-resolve data.</li>
+      <li>"Resubmit the whole batch after failures" → pays twice for successes → resubmit failed custom_ids only, with modifications.</li>
+      <li>"Submit every (SLA − 24) hours" → zero margin → submit more frequently than the buffer.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-5-s7">Current state vs exam guide</h3>
+  <p>Checked Oct 2026: docs split the limitation by tool type. <strong>Server tools</strong> (web search, web fetch, code execution, MCP connectors, advisor, tool search) run their server-side loop inside a batch request; a result may return <code>stop_reason: "pause_turn"</code>, continued in a follow-up request. <strong>Client tools</strong> (your own code) still end the item at <code>tool_use</code>; you run the tool and submit a follow-up. For your own tools, guide and docs agree. <strong>Exam: answer as the guide states</strong> — no mid-request tool calling in batch.</p>
+
+  <h3 id="t4-5-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>List 5 workflows, classify each blocking vs batch-eligible with justification.</li>
+    <li>Build a 20-document batch request with unique custom_ids, model, max_tokens, messages.</li>
+    <li>Failure handler: filter errored results by custom_id, look up originals, resubmit only those with larger max_tokens or chunking.</li>
+    <li>Calculate cadence for a 30 h SLA: 6 h buffer, submit every 4 h.</li>
+    <li>Tune on a 5-doc sample (2–3 iterations) before the full 20; 90% first-pass = 2 retries vs 60% = 8.</li>
+  </ol>
+
+  <h3 id="t4-5-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Batch = 50% cheaper, ≤24 h, no SLA, no mid-request tool loop, custom_id correlation.</li>
+      <li>Blocking → synchronous; latency-tolerant → batch.</li>
+      <li>Work backwards from the SLA; leave margin.</li>
+      <li>Retry only failures, modified; tune prompts on a sample first.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-5-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Batch saving</strong> → 50%</li>
+      <li><strong>Batch window</strong> → up to 24 h, no SLA</li>
+      <li><strong>Developer waiting</strong> → synchronous</li>
+      <li><strong>Overnight / weekly</strong> → batch</li>
+      <li><strong>Tool needed mid-request</strong> → synchronous for that step</li>
+      <li><strong>custom_id</strong> → match results, find failures</li>
+      <li><strong>30 h SLA</strong> → 6 h buffer → submit every 4 h</li>
+      <li><strong>expired</strong> → treat as failure, resubmit</li>
+      <li><strong>Before big batch</strong> → refine on 5–10 doc sample</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t4-6">
+  <div class="tag">Domain 4 · Task 4.6</div>
+  <h2>4.6 — Multi-Instance and Multi-Pass Review</h2>
+
+  <h3 id="t4-6-s1">Key points</h3>
+  <ul>
+    <li><strong>Self-review limitation:</strong> reviewing in the <strong>same session</strong> keeps the original reasoning in context; the model "knows" why it chose things and tends to <strong>confirm rather than challenge</strong> them.</li>
+    <li>An <strong>independent instance</strong> (fresh invocation, no prior reasoning) judges only what it sees, so it is much better at catching subtle issues.</li>
+    <li>Adding "review carefully" to the same session, or relying on <strong>extended thinking in the generating session</strong>, are both wrong — the original reasoning is still present.</li>
+    <li><strong>Attention dilution</strong> in single-pass reviews of large inputs. Symptoms: <strong>uneven depth</strong> (detailed on some files, superficial on others), <strong>missed obvious bugs</strong> (often in middle files), <strong>contradictory findings</strong> (pattern flagged in one file, identical code approved elsewhere).</li>
+    <li><strong>Fix = multi-pass:</strong>
+      <ul>
+        <li><strong>Pass 1 — per-file local analysis:</strong> one focused call per file (bugs, security, logic) for consistent depth; each also writes an <strong>interface summary</strong> (functions provided with parameter types; calls made to other files with the values sent).</li>
+        <li><strong>Pass 2 — cross-file integration:</strong> a separate call that gets the findings + interface summaries (not the full code) and checks data flow between modules, consistent API usage, <strong>API contract</strong> violations, dependency conflicts and contradictions among per-file findings.</li>
+      </ul>
+    </li>
+    <li><strong>Larger context window ≠ fix</strong>: the whole PR fits, but attention is still uneven. Problem is attention quality, not size.</li>
+    <li><strong>Confidence-based routing:</strong> model reports a confidence per finding (its own view, not measured accuracy). High → straight to developer (e.g. PR comment); low → human checks first. <strong>Raw scores are uncalibrated</strong> and unfit for automated decisions; <strong>calibrate thresholds on labelled validation sets</strong> (cases with known answers, e.g. past PRs), measure confidence vs actual accuracy, then set thresholds.</li>
+    <li><strong>Full architecture:</strong> generate → independent per-unit review → integration review → confidence routing to humans → continuous calibration loop.</li>
+    <li>Higher cost than single-pass; worth it where missed issues hurt production: CI/CD, financial extraction, compliance analysis.</li>
+  </ul>
+
+  <h3 id="t4-6-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Self-review</td><td>Model checks its own output in the same conversation, with its reasoning still in context.</td></tr>
+      <tr><td>Independent instance</td><td>Separate Claude call with no memory of how the output was produced.</td></tr>
+      <tr><td>Attention dilution</td><td>Uneven attention when one pass covers too much material.</td></tr>
+      <tr><td>Per-file local pass</td><td>One focused review call per file.</td></tr>
+      <tr><td>Cross-file integration pass</td><td>Separate call that checks how files interact, using findings and interface summaries.</td></tr>
+      <tr><td>Interface summary</td><td>Short note of what a file exposes (functions, parameter types) and what it calls elsewhere (values sent).</td></tr>
+      <tr><td>API contract</td><td>The agreed request/response format between two services.</td></tr>
+      <tr><td>Confidence score</td><td>Model's self-reported certainty about a finding.</td></tr>
+      <tr><td>Calibrated threshold</td><td>A cut-off validated against labelled data so confidence tracks real accuracy.</td></tr>
+      <tr><td>Labelled validation set</td><td>Examples where the correct answer is already known.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-6-s3">How it works</h3>
+  <ol>
+    <li>Instance A generates the code/extraction.</li>
+    <li>Fresh instances review each file independently (local issues + interface summary), in parallel.</li>
+    <li>A separate integration call receives all findings + summaries and reports cross-file issues and contradictions.</li>
+    <li>Each finding carries confidence + reasoning; route by calibrated threshold (direct_report vs human_review).</li>
+    <li>Periodically run labelled sets (or independent re-review) to recalibrate thresholds.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Symptom</th><th>Correct fix</th><th>Tempting wrong fix</th></tr></thead>
+    <tbody>
+      <tr><td>Reviewer misses its own bugs</td><td>Independent instance</td><td>"Review carefully" / extended thinking in same session</td></tr>
+      <tr><td>Uneven depth, contradictions on big PR</td><td>Per-file passes + integration pass</td><td>Bigger context model; majority-vote full passes; force smaller PRs</td></tr>
+      <tr><td>Cross-module type mismatch</td><td>Integration pass with interface summaries</td><td>More per-file passes</td></tr>
+      <tr><td>Routing findings automatically</td><td>Thresholds calibrated on labelled sets</td><td>Raw confidence cut-off</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t4-6-s4">Practical example</h3>
+  <div class="ex">
+    <p>A bank's 12-file PR: <code>fx_quote.ts</code> returns a rate as a string; <code>ledger.ts</code> multiplies it as a number. Per-file reviews find nothing wrong in either. Their interface summaries read "exports getRate(): string" and "calls getRate(), expects number" — the integration pass spots the mismatch. A finding "possible double-posting on retry" carries confidence 0.58; the team's threshold (validated on 300 labelled historical PRs) is 0.8, so it goes to a human before the developer sees it.</p>
+  </div>
+
+  <h3 id="t4-6-s5">Important things to remember</h3>
+  <ul>
+    <li>Same session = biased reviewer, whatever you add to the prompt.</li>
+    <li>Integration pass needs interface summaries, not just findings — otherwise cross-file mismatches stay hidden.</li>
+    <li>Confidence is a self-view; calibrate before automating on it.</li>
+    <li>Multi-pass costs more — justify by production impact.</li>
+  </ul>
+
+  <h3 id="t4-6-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Ask the same session to double-check its work" → keeps its reasoning, confirms itself → independent instance.</li>
+      <li>"Enable extended thinking in the generating session" → still the same context → separate reviewer.</li>
+      <li>"Single pass over a large multi-file PR" → attention dilution → per-file + integration passes.</li>
+      <li>"Switch to a higher-tier model with a larger context window" → capacity isn't the problem → focused passes.</li>
+      <li>"Run several full-PR passes and keep issues found twice" / "make devs split PRs" → doesn't fix depth or cross-file checks → per-file + integration.</li>
+      <li>"Route on raw confidence scores" → uncalibrated → calibrate on labelled validation sets.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-6-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Single-pass review of a 10-file mock PR; record uneven depth, a missed middle-file bug, a contradictory finding.</li>
+    <li>Per-file pass with interface summaries; verify consistent depth and recovered bugs.</li>
+    <li>Integration pass over findings + summaries; verify detection of incompatible data passing, contradictions, API contract violations.</li>
+    <li>Add 0.0–1.0 confidence + reasoning + route (direct_report / human_review) to each finding.</li>
+    <li>Use a fresh instance to re-review a subset; compare with reported confidence to calibrate thresholds (expect some high-confidence findings overturned).</li>
+  </ol>
+
+  <h3 id="t4-6-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Review with an independent instance, never the generating session.</li>
+      <li>Large reviews: per-file local passes + a cross-file integration pass.</li>
+      <li>Bigger context windows don't cure attention dilution.</li>
+      <li>Only calibrated confidence thresholds are fit for routing.</li>
+    </ul>
+  </div>
+
+  <h3 id="t4-6-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Self-review same session</strong> → confirmation bias, wrong</li>
+      <li><strong>Better review</strong> → fresh independent instance</li>
+      <li><strong>Attention dilution</strong> → uneven depth, missed bugs, contradictions</li>
+      <li><strong>Multi-file PR</strong> → per-file passes + integration pass</li>
+      <li><strong>Integration pass input</strong> → findings + interface summaries</li>
+      <li><strong>Larger context window</strong> → wrong fix</li>
+      <li><strong>Raw confidence</strong> → unfit for automation</li>
+      <li><strong>Calibrated threshold</strong> → labelled validation sets</li>
+      <li><strong>Low confidence</strong> → human before developer</li>
+    </ul>
+  </div>
+</section>
+        <section class="chapter" id="dq4"><p>Answer and submit questions one at a time to see the explanation, or grade the full set when you are ready.</p><div class="tag">Domain 4 · 20 questions</div><h2>Domain 4 Questions — Prompt Engineering &amp; Structured Output</h2>
+<form id="d4-form"></form><p class="score" id="d4-progress"></p><button type="button" id="d4-grade">Grade all answers</button><button type="button" class="alt" id="d4-reset">Reset</button><p id="d4-score" class="score"></p><div id="d4-breakdown"></div></section>
+        <div class="pager"><a href="domain-3.html">← Previous domain</a><a href="domain-5.html">Next domain →</a></div>
+      </article>
+    </div>
+  </main>
+  <footer class="portal-footer"><a href="quick-revision.html">Quick revision</a> · <a href="index.html">Study library</a></footer>
+  <script src="domain-index.js"></script>
+</body>
+</html>

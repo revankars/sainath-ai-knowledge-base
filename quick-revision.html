@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Quick revision notes, definitions, exam traps, and decision points for all five CCAR-F domains.">
+  <title>Quick Revision · CCAR-F | AI Study Portal</title>
+  <link rel="stylesheet" href="portal-theme.css">
+</head>
+<body class="guide-page quick-page">
+  <div class="topbar">
+    <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
+    <nav class="dtabs" aria-label="Study navigation">
+      <a href="index.html">All domains</a><a class="on" href="quick-revision.html">Quick revision</a>
+      <a href="claude-certified-architect.html#cumq">Cumulative questions</a><a href="practice-test.html">Mock exam</a>
+    </nav>
+  </div>
+  <header class="domain-banner">
+    <a class="portal-back" href="index.html">← AI Study Portal</a>
+    <div class="tag">Final review · all five domains</div>
+    <h1 class="display">Quick Revision</h1>
+    <p>Definitions, distinctions, decision points, exam traps, and revision pointers from the full CCAR-F guide.</p>
+  </header>
+  <main class="wrap"><article><section class="card" id="terms"><div class="tag">Consolidated revision</div><h2>Important Terms &amp; Things to Remember</h2><p>Use this section for final revision. It starts with the rules that cut across domains, then gives each domain's terms, distinctions, decision points, traps and pointers.</p>
+<h3>Top 25 cross-domain rules</h3>
+<ol>
+<li><strong>Loop control:</strong> <code>stop_reason</code> is the only loop signal. Continue on <code>"tool_use"</code> and stop on <code>"end_turn"</code>. Do not use text checks, phrase parsing or iteration caps as the stop condition.</li>
+<li><strong>Iteration caps</strong> guard against runaway loops. They do not fix an agent that stops too early.</li>
+<li><strong>Claude asks for tools; your code runs them.</strong> Always append each tool result to the history and resend the whole conversation, because the API is stateless.</li>
+<li><strong>Money, security and compliance rules belong in code</strong> (hooks, prerequisite gates), not in prompt wording. Prompts are probabilistic; code is deterministic.</li>
+<li><strong>Hub-and-spoke:</strong> all subagent traffic goes through the coordinator. This gives you observability, consistent error handling and control over information flow.</li>
+<li><strong>Subagents start with only their prompt.</strong> They inherit nothing, so pass every fact they need explicitly, with its metadata (source, date) attached.</li>
+<li><strong>Parallel subagents:</strong> issue several Task calls in one coordinator response. The coordinator's <code>allowedTools</code> must include Task (renamed Agent in current Claude Code).</li>
+<li><strong>Hooks:</strong> PreToolUse can block or modify a call before it runs. PostToolUse transforms or trims results before they enter context.</li>
+<li><strong>Decomposition:</strong> use a fixed prompt chain when the steps are known, and adaptive decomposition when the scope is unknown. Gaps in coverage usually trace back to how the work was decomposed.</li>
+<li><strong>Sessions:</strong> resume to continue, fork to branch, and start fresh with a summary when the old context is stale.</li>
+<li><strong>Tool descriptions are the main way Claude selects a tool.</strong> Fix ambiguous descriptions first, because it is the cheapest high-impact fix.</li>
+<li><strong>Errors:</strong> <code>isError: true</code> means the tool ran and failed. Only transient errors are retryable. An empty result is not a failure, and a failure must never look empty.</li>
+<li><strong>Tool count:</strong> 18 tools on one agent is overload. Give each role 4–5 focused tools and merge tools with the same shape into one tool that takes a parameter.</li>
+<li><strong><code>tool_choice</code>:</strong> <code>auto</code> lets the model skip tools, <code>any</code> forces some tool, and a named tool forces that tool. It applies per request.</li>
+<li><strong>MCP scopes:</strong> <code>.mcp.json</code> is shared with the team; <code>~/.claude.json</code> is personal. Resources expose data and tools take actions.</li>
+<li><strong>CLAUDE.md files concatenate</strong> (user → project → directory). Shared configuration goes in <code>.claude/</code> in git and personal configuration in <code>~/.claude/</code>. Path-scoped rules load only for matching files.</li>
+<li><strong>Plan mode or direct execution:</strong> choose by how ambiguous the task is, not how hard it is. Use plan mode for multi-file changes or several valid approaches.</li>
+<li><strong>CI/CD:</strong> run <code>claude -p</code> headless with JSON output and a schema. Review in a separate, independent session.</li>
+<li><strong>Consistency:</strong> explicit criteria beat vague wording. When output is inconsistent, add 2–4 few-shot examples with reasoning (exam figure).</li>
+<li><strong>Structured output:</strong> tool use plus a JSON schema removes syntax errors but not semantic errors, so still validate the content. Use nullable fields to stop the model inventing values.</li>
+<li><strong>Retry</strong> with the document, the failed output and the specific error. Never retry when the information is absent from the source.</li>
+<li><strong>Batch API:</strong> 50% cheaper, results within 24 hours, no SLA and no multi-turn tool loops. Use it for latency-tolerant work and keep blocking workflows synchronous.</li>
+<li><strong>Long context:</strong> summaries lose numbers, so keep a case facts block in every prompt. Put key information at the top or under headers to avoid lost-in-the-middle.</li>
+<li><strong>Escalate</strong> when the customer asks for a human, when policy has a gap, or when the agent is stuck after a genuine attempt. Never escalate on sentiment or self-reported confidence alone.</li>
+<li><strong>Reliability:</strong> a high aggregate accuracy can hide weak segments, so validate by document type and field. Calibrate confidence on labelled data, and keep provenance (claim, source, date) through to the output.</li>
+</ol>
+<h3>Exam answer vs current product: quick table</h3>
+<table><thead><tr><th>Topic</th><th>Exam guide answer</th><th>Current product (background only)</th></tr></thead><tbody>
+<tr><td>Stop reasons</td><td><code>tool_use</code> and <code>end_turn</code></td><td>The API also returns <code>pause_turn</code>, <code>max_tokens</code>, <code>stop_sequence</code>, <code>refusal</code> and <code>model_context_window_exceeded</code>. Treat any value other than <code>end_turn</code> as "check why".</td></tr>
+<tr><td>Subagent tool</td><td>Task</td><td>Renamed Agent in Claude Code v2.1.63</td></tr>
+<tr><td>Subagent communication</td><td>Only through the coordinator</td><td>Subagents can nest up to 3 levels and use SendMessage</td></tr>
+<tr><td>Tool overload</td><td>18 tools is too many; use 4–5 per role</td><td>Docs say selection degrades beyond 30–50 tools; tool search loads definitions on demand</td></tr>
+<tr><td><code>tool_choice</code></td><td><code>auto</code> / <code>any</code> / forced</td><td>A fourth mode, <code>none</code>, exists. Some newer models reject <code>any</code> or forced choice, so use <code>auto</code> with strict tool use.</td></tr>
+<tr><td>MCP scopes</td><td>Project and user</td><td>Also local, which is the default</td></tr>
+<tr><td>Edit fails</td><td>Fall back to Read + Write</td><td>First widen <code>old_string</code> or use <code>replace_all</code></td></tr>
+<tr><td>Loaded memory files</td><td><code>/memory</code></td><td><code>/context</code></td></tr>
+<tr><td>Skill <code>allowed-tools</code></td><td>"Restricts" tools</td><td>Pre-approves tools; <code>disallowed-tools</code> is what restricts</td></tr>
+<tr><td>Few-shot count</td><td>2–4 examples</td><td>Docs say 3–5</td></tr>
+<tr><td>Subagent crash recovery</td><td>State manifest</td><td>Claude Code can resume a subagent with its full history</td></tr>
+<tr><td>Conversation history</td><td>Send the full history every time</td><td>Beta server-side threads and context editing exist</td></tr>
+</tbody></table><div class="termblock" id="terms-d1"><h3>Domain 1 — Agentic Architecture &amp; Orchestration</h3>
+
+<h4>Key terms</h4>
+<table class="defs">
+  <thead><tr><th>Term</th><th>Definition</th><th>Task</th></tr></thead>
+  <tbody>
+    <tr><td>Agentic loop</td><td>Code cycle that sends requests, runs requested tools, appends results and repeats until Claude finishes.</td><td>1.1</td></tr>
+    <tr><td><code>stop_reason</code></td><td>Response field giving the authoritative reason generation stopped; the only reliable loop-control signal.</td><td>1.1</td></tr>
+    <tr><td><code>"tool_use"</code></td><td>stop_reason meaning Claude wants tools run; continue the loop.</td><td>1.1</td></tr>
+    <tr><td><code>"end_turn"</code></td><td>stop_reason meaning Claude is done; exit and return the answer.</td><td>1.1</td></tr>
+    <tr><td>tool_result</td><td>Block sent back in a user message carrying a tool's output, linked to its tool_use id.</td><td>1.1</td></tr>
+    <tr><td>Model-driven decision-making</td><td>Claude selects tools and their order from context instead of a hard-coded sequence.</td><td>1.1</td></tr>
+    <tr><td>Safety iteration cap</td><td>Maximum loop count used only as a runaway guard, never as the main stop rule.</td><td>1.1</td></tr>
+    <tr><td><code>pause_turn</code> / <code>refusal</code></td><td>Newer stop reasons: continue a long server-tool turn / Claude declined (HTTP 200, not an error).</td><td>1.1</td></tr>
+    <tr><td>Coordinator</td><td>Hub agent that decomposes work, selects and briefs subagents, aggregates results and routes all messages.</td><td>1.2</td></tr>
+    <tr><td>Subagent</td><td>Specialised agent that takes instructions from and reports only to the coordinator.</td><td>1.2</td></tr>
+    <tr><td>Hub-and-spoke</td><td>Topology where all inter-agent communication passes through the coordinator.</td><td>1.2</td></tr>
+    <tr><td>Isolation principle</td><td>Subagents inherit nothing — no history, system prompt, other results or shared memory — only their prompt.</td><td>1.2</td></tr>
+    <tr><td>Dynamic subagent selection</td><td>Invoking only the subagents a given query needs.</td><td>1.2</td></tr>
+    <tr><td>Scope partitioning</td><td>Assigning distinct subtopics/source types to each subagent to avoid duplication.</td><td>1.2</td></tr>
+    <tr><td>Iterative refinement loop</td><td>Coordinator evaluates synthesis for gaps, re-delegates targeted work, re-synthesises.</td><td>1.2</td></tr>
+    <tr><td>Narrow decomposition</td><td>Coordinator split that omits parts of a broad topic, causing scope gaps.</td><td>1.2</td></tr>
+    <tr><td>Subagent fork</td><td>Current-product subagent that starts with a copy of the coordinator's conversation (exception to isolation).</td><td>1.2</td></tr>
+    <tr><td>Task tool (Agent)</td><td>Tool a coordinator calls to spawn subagents; renamed Agent in Claude Code v2.1.63.</td><td>1.3</td></tr>
+    <tr><td><code>allowedTools</code></td><td>Agent option listing permitted tools; coordinator must include Task/Agent.</td><td>1.3</td></tr>
+    <tr><td>AgentDefinition</td><td>Subagent config: description, system prompt, tool restrictions.</td><td>1.3</td></tr>
+    <tr><td>Structured metadata</td><td>Source fields (URL, document name, page, confidence) kept separate from claim content.</td><td>1.3</td></tr>
+    <tr><td>Parallel spawning</td><td>Several Task calls emitted in one coordinator response for independent subtasks.</td><td>1.3</td></tr>
+    <tr><td><code>fork_session</code></td><td>Session option that branches a new session from an existing one's history.</td><td>1.3 / 1.7</td></tr>
+    <tr><td><code>--resume</code></td><td>Continue an existing named/ID'd session with its full history.</td><td>1.3 / 1.7</td></tr>
+    <tr><td>Prompt-based guidance</td><td>Ordering or rules stated in the prompt; probabilistic.</td><td>1.4</td></tr>
+    <tr><td>Programmatic enforcement</td><td>Ordering or rules enforced in code (hooks, gates); deterministic.</td><td>1.4</td></tr>
+    <tr><td>Prerequisite gate</td><td>Check that blocks a downstream tool until a prior condition is met.</td><td>1.4</td></tr>
+    <tr><td>Structured handoff</td><td>Self-contained escalation: customer ID, summary, root cause, refund amount, recommended action.</td><td>1.4</td></tr>
+    <tr><td>Multi-concern request</td><td>One message with several issues: decompose, investigate in parallel with shared context, answer once.</td><td>1.4</td></tr>
+    <tr><td>SubagentStart / SubagentStop</td><td>Lifecycle hook events at subagent spawn (can't block) and finish (exit 2 blocks).</td><td>1.4</td></tr>
+    <tr><td>PreToolUse hook</td><td>Runs before a tool; can block, modify or redirect the call.</td><td>1.5</td></tr>
+    <tr><td>PostToolUse hook</td><td>Runs after a tool, before the model sees the result; transforms/normalises output.</td><td>1.5</td></tr>
+    <tr><td><code>permissionDecision</code></td><td>PreToolUse output: allow, deny, ask or defer.</td><td>1.5</td></tr>
+    <tr><td><code>updatedInput</code> / <code>updatedToolOutput</code></td><td>Fields that rewrite tool arguments (Pre) / replace tool results (Post).</td><td>1.5</td></tr>
+    <tr><td>Data normalisation</td><td>Converting mixed formats (dates, status codes, currency) to one standard.</td><td>1.5</td></tr>
+    <tr><td>PreCompact</td><td>Claude Code hook before compaction (manual or auto); can archive transcript or block.</td><td>1.5</td></tr>
+    <tr><td>Prompt chaining</td><td>Fixed sequential pipeline of predetermined steps.</td><td>1.6</td></tr>
+    <tr><td>Dynamic adaptive decomposition</td><td>Plan generated and revised from what each step discovers.</td><td>1.6</td></tr>
+    <tr><td>Attention dilution</td><td>Inconsistent depth when one pass handles too many items.</td><td>1.6</td></tr>
+    <tr><td>Multi-pass architecture</td><td>Per-item local passes plus a cross-item integration pass.</td><td>1.6</td></tr>
+    <tr><td>Stale context</td><td>Reasoning from old tool results after the underlying files changed.</td><td>1.7</td></tr>
+    <tr><td>Summary injection</td><td>Seeding a fresh session with a structured summary of prior findings.</td><td>1.7</td></tr>
+    <tr><td>Targeted re-analysis</td><td>Re-examining only changed files while the summary covers the rest.</td><td>1.7</td></tr>
+  </tbody>
+</table>
+
+<h4>Key distinctions (X vs Y)</h4>
+<table>
+  <thead><tr><th>Concept A</th><th>Concept B</th><th>How to tell them apart</th></tr></thead>
+  <tbody>
+    <tr><td><code>tool_use</code></td><td><code>end_turn</code></td><td>tool_use = run tools and loop again; end_turn = finished, return answer.</td></tr>
+    <tr><td>Safety cap</td><td>Primary stop mechanism</td><td>Cap only guards runaways; the primary stop is stop_reason.</td></tr>
+    <tr><td>Model-driven tool choice</td><td>Programmatic enforcement</td><td>Default is flexible model choice; money/security/compliance rules go in code.</td></tr>
+    <tr><td>Scope gap</td><td>Depth gap</td><td>Whole categories missing → coordinator decomposition; shallow coverage → look at the subagent's work.</td></tr>
+    <tr><td>Custom subagent</td><td>Subagent fork</td><td>Custom starts with only its prompt (exam); fork copies the coordinator's conversation (current product).</td></tr>
+    <tr><td>Parallel spawning</td><td>Sequential spawning</td><td>Independent tasks → many Task calls in one response; dependent tasks → wait for results.</td></tr>
+    <tr><td><code>--resume</code></td><td><code>fork_session</code></td><td>Resume appends to/continues the same session; fork branches a new independent one.</td></tr>
+    <tr><td>Prompt guidance</td><td>Prerequisite gate</td><td>Prompt is probabilistic (≈90–95%); gate is deterministic (100%).</td></tr>
+    <tr><td>PreToolUse</td><td>PostToolUse</td><td>Pre sees the outgoing call and can block it; Post sees the result after the side effect and can transform it.</td></tr>
+    <tr><td>SubagentStart</td><td>SubagentStop</td><td>Start can add context but not block; Stop can block completion (exit 2) — neither rewrites output.</td></tr>
+    <tr><td>Prompt chaining</td><td>Dynamic decomposition</td><td>Known steps → fixed pipeline; unknown scope → adaptive plan.</td></tr>
+    <tr><td>Fresh start + summary</td><td>Resume + re-read</td><td>Fresh start drops stale results; resume keeps them in history where they can still mislead.</td></tr>
+  </tbody>
+</table>
+
+<h4>Decision points</h4>
+<table>
+  <thead><tr><th>If the scenario says…</th><th>Choose…</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Agent sometimes stops mid-task on complex requests</td><td>Branch on stop_reason</td><td>Text or phrase checks misfire; caps don't fix early exit</td></tr>
+    <tr><td>Agent loops forever in rare cases</td><td>Keep stop_reason control and add a logged safety cap</td><td>Caps are for runaways</td></tr>
+    <tr><td>Report misses whole subtopics, subagents did good work</td><td>Broaden the coordinator's decomposition</td><td>Unassigned topics are never researched</td></tr>
+    <tr><td>Simple factual lookup goes through every subagent</td><td>Dynamic subagent selection</td><td>Avoid needless latency and calls</td></tr>
+    <tr><td>Synthesis output has unsourced claims, upstream fine</td><td>Pass structured content + metadata from coordinator</td><td>Synthesis can't cite what it wasn't given</td></tr>
+    <tr><td>Coordinator never invokes defined subagents</td><td>Add Task/Agent to allowedTools</td><td>Binary requirement for spawning</td></tr>
+    <tr><td>Two independent research subagents run one after another</td><td>Emit both Task calls in one response</td><td>Parallel cuts latency</td></tr>
+    <tr><td>Refunds/transfers occasionally skip verification despite prompt</td><td>Prerequisite gate / PreToolUse hook</td><td>Deterministic enforcement for high stakes</td></tr>
+    <tr><td>Reply formatting occasionally inconsistent</td><td>Prompt guidance</td><td>Low stakes; hook is overhead</td></tr>
+    <tr><td>Tools return dates/statuses in different formats</td><td>PostToolUse normalisation</td><td>Consistent data before the model reads it</td></tr>
+    <tr><td>Escalating an unresolved case to a human</td><td>Five-field structured handoff</td><td>Human has no transcript</td></tr>
+    <tr><td>Customer raises three issues in one message</td><td>Decompose, investigate in parallel, one unified reply</td><td>Nothing dropped, single resolution</td></tr>
+    <tr><td>Large review gets shallower and inconsistent for later files</td><td>Per-file passes + integration pass</td><td>Fixes attention dilution structurally</td></tr>
+    <tr><td>Exploring an undocumented legacy system</td><td>Dynamic adaptive decomposition</td><td>Scope emerges during investigation</td></tr>
+    <tr><td>Core files changed since the last session; advice contradictory</td><td>Fresh session + summary + targeted re-analysis</td><td>Removes stale tool results</td></tr>
+  </tbody>
+</table>
+
+<h4>Exam traps</h4>
+<ul>
+  <li>Iteration cap to fix premature termination → fix the stop_reason check.</li>
+  <li><code>content[0].type == "text"</code> as completion → text can sit beside tool_use; use stop_reason.</li>
+  <li>Dropping/summarising tool results to save tokens → append results; shrink tool output instead.</li>
+  <li>Blaming subagents for missing categories → coordinator's decomposition.</li>
+  <li>Direct subagent-to-subagent messaging "for efficiency" → route through coordinator.</li>
+  <li>Assuming subagents share memory or history → pass context explicitly.</li>
+  <li>Fixing uncited synthesis by editing its prompt or giving it search tools → pass metadata.</li>
+  <li>Step-by-step subagent scripts → state goals and quality criteria.</li>
+  <li>Stronger prompt or few-shot examples for financial/security/compliance → programmatic enforcement.</li>
+  <li>Routing classifier for an in-agent compliance failure → prerequisite gate on the tool.</li>
+  <li>PostToolUse to block a violating action → PreToolUse.</li>
+  <li>PreToolUse to clean results → PostToolUse.</li>
+  <li>Bigger model/context for attention dilution → multi-pass architecture.</li>
+  <li>Batching without integration pass → add cross-file integration pass.</li>
+  <li>Resume + re-read, or fork, to cure stale context → fresh start + summary.</li>
+</ul>
+
+<h4>Quick-revision pointers</h4>
+<ul>
+  <li><strong>stop_reason</strong> is the only loop signal.</li>
+  <li>Claude requests tools; your code runs them.</li>
+  <li>Cap = runaway guard only.</li>
+  <li>All subagent traffic goes through the coordinator.</li>
+  <li>Subagents start with only their prompt.</li>
+  <li>Scope gaps trace to decomposition.</li>
+  <li>Task/Agent must be in the coordinator's allowedTools.</li>
+  <li>Keep metadata attached to every claim.</li>
+  <li>Independent subagents → one response, many Task calls.</li>
+  <li>Money, security, compliance → code, not prompts.</li>
+  <li>Handoff = ID, summary, root cause, amount, action.</li>
+  <li>Pre blocks; Post transforms.</li>
+  <li>Known steps → chain; unknown scope → adapt.</li>
+  <li>Dilution → per-item + integration passes.</li>
+  <li>Resume continues, fork branches, fresh+summary cures staleness.</li>
+</ul>
+</div><div class="termblock" id="terms-d2"><h3>Domain 2 — Tool Design &amp; MCP Integration</h3>
+
+<h4>Key terms</h4>
+<table class="defs">
+  <thead><tr><th>Term</th><th>Definition</th><th>Task</th></tr></thead>
+  <tbody>
+    <tr><td>Tool description</td><td>Natural-language text that is the model's main basis for choosing a tool.</td><td>2.1</td></tr>
+    <tr><td>Five description elements</td><td>Purpose, inputs (formats/constraints), example queries, edge cases/limits, and boundaries against similar tools.</td><td>2.1</td></tr>
+    <tr><td>Misrouting</td><td>Calling the wrong tool because overlapping descriptions both fit the request.</td><td>2.1</td></tr>
+    <tr><td>Tool splitting</td><td>Breaking a generic tool into narrow tools with defined input/output contracts.</td><td>2.1</td></tr>
+    <tr><td>Tool renaming</td><td>Renaming confusingly similar tools at the interface level, with no code change.</td><td>2.1</td></tr>
+    <tr><td>System prompt conflict</td><td>Keyword instructions that bias the model toward a tool and override its description.</td><td>2.1</td></tr>
+    <tr><td>Routing classifier</td><td>Keyword-based pre-selection code. An over-engineered first fix.</td><td>2.1</td></tr>
+    <tr><td><code>isError</code></td><td>MCP result flag marking a failed tool execution.</td><td>2.2</td></tr>
+    <tr><td>Protocol error</td><td>JSON-RPC error for a malformed call (unknown tool, bad request shape, server fault). No result object.</td><td>2.2</td></tr>
+    <tr><td>Tool execution error</td><td>A result with <code>isError: true</code>. The tool ran but failed.</td><td>2.2</td></tr>
+    <tr><td><code>structuredContent</code></td><td>CallToolResult field for machine-readable data such as error metadata.</td><td>2.2</td></tr>
+    <tr><td><code>errorCategory</code></td><td>Convention field: transient, validation, business or permission.</td><td>2.2</td></tr>
+    <tr><td><code>isRetryable</code></td><td>Whether resending the identical call could succeed. True only for transient errors.</td><td>2.2</td></tr>
+    <tr><td>Transient error</td><td>Timeout, outage or rate limit. Retry after a delay.</td><td>2.2</td></tr>
+    <tr><td>Validation error</td><td>Bad input. Correct it and send a new call.</td><td>2.2</td></tr>
+    <tr><td>Business error</td><td>A policy or rule violation. Never retry. Use an alternative path or escalate.</td><td>2.2</td></tr>
+    <tr><td>Permission error</td><td>Access denied. Escalate or use a principal with access.</td><td>2.2</td></tr>
+    <tr><td>Valid empty result</td><td>A successful query with zero matches (<code>isError: false</code>, <code>resultCount: 0</code>).</td><td>2.2</td></tr>
+    <tr><td>Access failure</td><td>The tool couldn't reach the source, so the data may exist.</td><td>2.2</td></tr>
+    <tr><td>Local recovery / selective propagation</td><td>Subagents retry what they can and escalate only unresolved failures, with partial results.</td><td>2.2</td></tr>
+    <tr><td>Tool distribution</td><td>Deciding which agent holds which tools.</td><td>2.3</td></tr>
+    <tr><td>Tool overload</td><td>Selection reliability drops as the toolset grows (guide: 18 vs 4–5).</td><td>2.3</td></tr>
+    <tr><td>Parameterised (consolidated) tool</td><td>One tool with an enum argument that replaces many same-shaped tools.</td><td>2.3</td></tr>
+    <tr><td>Constrained tool</td><td>A narrowed tool (e.g. <code>load_document</code> instead of <code>fetch_url</code>) that applies least privilege.</td><td>2.3</td></tr>
+    <tr><td>Scoped cross-role tool</td><td>A restricted version of another role's capability for frequent simple cases (e.g. <code>verify_fact</code>).</td><td>2.3</td></tr>
+    <tr><td><code>tool_choice</code></td><td><code>auto</code> (may answer in text), <code>any</code> (must call some tool), forced <code>{"type":"tool","name":…}</code>.</td><td>2.3</td></tr>
+    <tr><td>Strict tool use</td><td><code>strict: true</code> makes inputs match the schema. It supports enum, pattern and minItems 0/1, and rejects maxItems, maxLength, minimum and maximum.</td><td>2.3</td></tr>
+    <tr><td><code>additionalProperties: false</code></td><td>Forbids fields that the schema doesn't list.</td><td>2.3</td></tr>
+    <tr><td><code>mcp__&lt;server&gt;__&lt;tool&gt;</code></td><td>Claude Code's naming for MCP tools. All servers form one flat list.</td><td>2.3</td></tr>
+    <tr><td><code>.mcp.json</code></td><td>Project-level, version-controlled, team-shared MCP config.</td><td>2.4</td></tr>
+    <tr><td><code>~/.claude.json</code></td><td>User-level personal MCP config, not shared.</td><td>2.4</td></tr>
+    <tr><td><code>${VAR}</code> / <code>${VAR:-default}</code></td><td>Env var expansion in .mcp.json that keeps secrets out of git. The second form has a fallback.</td><td>2.4</td></tr>
+    <tr><td>stdio vs http server</td><td>A local <code>command</code>/<code>args</code> process vs a remote <code>"type":"http"</code> + <code>url</code>.</td><td>2.4</td></tr>
+    <tr><td>MCP resource</td><td>A content catalogue (schemas, issue lists, doc tables of contents) exposed up front to avoid exploratory calls.</td><td>2.4</td></tr>
+    <tr><td>Community MCP server</td><td>A maintained server for a standard integration (Jira, GitHub, Slack, Linear, Notion).</td><td>2.4</td></tr>
+    <tr><td>Read / Write</td><td>Load a whole file / save a whole file.</td><td>2.5</td></tr>
+    <tr><td>Edit</td><td>Targeted replacement of a unique <code>old_string</code>. Fails on multiple matches as a safety measure.</td><td>2.5</td></tr>
+    <tr><td>Grep</td><td>Content search (callers, errors, imports).</td><td>2.5</td></tr>
+    <tr><td>Glob</td><td>Path pattern matching (tests, configs, extensions).</td><td>2.5</td></tr>
+    <tr><td>Incremental discovery</td><td>Grep for entry points, Read and follow imports, Grep new names, read only what's needed.</td><td>2.5</td></tr>
+    <tr><td>Barrel file</td><td>A file that only re-exports (often renaming), which hides consumers from a Grep on the original name.</td><td>2.5</td></tr>
+    <tr><td><code>replace_all</code></td><td>Edit option that changes every occurrence (current docs).</td><td>2.5</td></tr>
+  </tbody>
+</table>
+
+<h4>Key distinctions (X vs Y)</h4>
+<table>
+  <thead><tr><th>Concept A</th><th>Concept B</th><th>How to tell them apart</th></tr></thead>
+  <tbody>
+    <tr><td>Description problem</td><td>Toolset-size problem</td><td>A few tools with two that look alike → fix the descriptions. A large toolset (e.g. 18) → split, consolidate or redistribute.</td></tr>
+    <tr><td>Protocol error</td><td>Tool execution error</td><td>The call was malformed and no tool ran (JSON-RPC error, host sees it) vs the tool ran and failed (<code>isError: true</code>, model sees it).</td></tr>
+    <tr><td>Access failure</td><td>Valid empty result</td><td>Couldn't query (error, retry decision needed) vs queried and found nothing (success, don't retry).</td></tr>
+    <tr><td>Validation error</td><td>Business error</td><td>Both are non-retryable. The agent can fix validation by correcting the input. A business rule needs another path or escalation.</td></tr>
+    <tr><td>isRetryable: false</td><td>Abandon the task</td><td>False means only "don't resend this exact call". Recovery continues via a fix, an alternative or escalation.</td></tr>
+    <tr><td>Consolidation</td><td>Constraint</td><td>Consolidation reduces how many tools there are to choose from. Constraint reduces what one tool can reach. They are compatible.</td></tr>
+    <tr><td><code>tool_choice: any</code></td><td>Forced tool</td><td>Any guarantees some tool call (the model picks which). Forced guarantees a specific tool (enforces ordering).</td></tr>
+    <tr><td><code>.mcp.json</code></td><td><code>~/.claude.json</code></td><td>Project, committed and team-shared vs user, personal and experimental.</td></tr>
+    <tr><td>MCP resource</td><td>MCP tool</td><td>A resource shows what data exists. A tool acts on it.</td></tr>
+    <tr><td>Grep</td><td>Glob</td><td>Grep searches file contents. Glob matches file paths and names.</td></tr>
+    <tr><td>Edit</td><td>Read + Write</td><td>Edit is the targeted, cheap default. Read + Write rewrites the whole file and is the fallback when the anchor isn't unique.</td></tr>
+  </tbody>
+</table>
+
+<h4>Decision points</h4>
+<table>
+  <thead><tr><th>If the scenario says…</th><th>Choose…</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Two tools with one-line descriptions keep getting confused</td><td>Expand the descriptions with the five elements</td><td>Low effort, high impact, fixes the root cause</td></tr>
+    <tr><td>Descriptions were improved but a tool is still over-selected</td><td>Review the system prompt for keyword instructions</td><td>Prompt wording can override descriptions</td></tr>
+    <tr><td>A failed tool only returns "Operation failed"</td><td>Add errorCategory, isRetryable and description with isError</td><td>The agent needs metadata to choose a recovery</td></tr>
+    <tr><td>An empty lookup triggers retries and escalation</td><td>Make the tool distinguish a valid empty result from an access failure</td><td>A successful empty query is an answer, not an error</td></tr>
+    <tr><td>A refund exceeds the policy limit</td><td>Business error: no retry, escalate to a human</td><td>The same rule fails every time</td></tr>
+    <tr><td>A subagent can't reach 2 of 5 sources after retrying</td><td>Report the failure with partial results and the attempts made</td><td>Recover locally, propagate selectively</td></tr>
+    <tr><td>One agent has 18 tools across different jobs</td><td>Split by role into small sets</td><td>Overload degrades selection</td></tr>
+    <tr><td>Many tools share a "data in, operation, data out" shape</td><td>Consolidate into one tool with an enum parameter</td><td>Fewer choices, same capability</td></tr>
+    <tr><td>85% of cross-role requests are simple lookups via the coordinator</td><td>A scoped cross-role tool, with complex cases still via the coordinator</td><td>Removes round trips under least privilege</td></tr>
+    <tr><td>Output must always be structured but the document type is unknown</td><td><code>tool_choice: any</code></td><td>Guarantees a tool call. The model picks the schema</td></tr>
+    <tr><td>A step must run first</td><td>Forced tool_choice, then <code>auto</code></td><td>Prevents skipping or reordering</td></tr>
+    <tr><td>The team needs GitHub or Jira tools configured once for everyone</td><td>A community server in <code>.mcp.json</code> with <code>${TOKEN}</code></td><td>Shared, maintained, no committed secrets</td></tr>
+    <tr><td>An agent keeps calling list_tables/describe_table</td><td>Expose the schema as an MCP resource</td><td>The catalogue is visible up front</td></tr>
+    <tr><td>The agent uses Grep instead of a better MCP search tool</td><td>Enrich the MCP tool's description</td><td>Built-ins win when MCP descriptions are sparse</td></tr>
+    <tr><td>Find callers of a deprecated function and their tests</td><td>Grep, then Glob, then Grep for wrappers</td><td>Contents first, then paths</td></tr>
+  </tbody>
+</table>
+
+<h4>Exam traps</h4>
+<ul>
+  <li>Few-shot examples or a routing classifier for misrouting → <strong>expand the descriptions</strong>.</li>
+  <li>Consolidating tools as the first fix for two overlapping tools → <strong>descriptions first</strong>.</li>
+  <li>Retrying an empty but successful result, or raising the retry limit → <strong>distinguish empty from failed</strong>.</li>
+  <li>Marking business errors retryable → <strong>never retry. Escalate</strong>.</li>
+  <li>Marking validation errors <code>isRetryable: true</code> → <strong>false, then correct the input and send a new call</strong>.</li>
+  <li>Treating <code>isRetryable: false</code> as "give up" → <strong>take an alternative path</strong>.</li>
+  <li>A subagent hiding a failure as an empty success → <strong>return structured error context and partial results</strong>.</li>
+  <li>Caching or adding coordinator parallelism to cut round trips → <strong>scoped verify_fact tool</strong>.</li>
+  <li><code>tool_choice: auto</code> when structured output is mandatory → <strong>any or forced</strong>.</li>
+  <li>Splitting tools across two MCP servers to cut the count → <strong>still one flat list</strong>.</li>
+  <li>Team servers in <code>~/.claude.json</code>, or a pasted token in a private repo → <strong>.mcp.json + ${VAR}</strong>.</li>
+  <li>Building a custom Jira server → <strong>evaluate community servers first</strong>.</li>
+  <li>Glob to find callers → <strong>Grep</strong>. Grep to find test files → <strong>Glob</strong>.</li>
+  <li>Reading all files up front, or Read + Write by default → <strong>incremental Grep/Read, Edit first</strong>.</li>
+</ul>
+
+<h4>Quick-revision pointers</h4>
+<ul>
+  <li>Descriptions are the primary tool-selection mechanism.</li>
+  <li>The five elements are purpose, inputs, examples, edge cases and boundaries.</li>
+  <li>Exam rule: cheap, high-impact fixes first.</li>
+  <li>A JSON-RPC error means the call was malformed. <code>isError: true</code> means the tool ran and failed.</li>
+  <li>Only transient errors are retryable. Validation means fix and resend, business means escalate, permission means a different principal.</li>
+  <li>Empty is not failed, and failed must never look empty.</li>
+  <li>Guide's framing: 18 tools is overload, 4–5 per role is right (docs: 30–50).</li>
+  <li>Same-shape tools become one enum-parameterised tool.</li>
+  <li><code>fetch_url</code> becomes <code>load_document</code> (least privilege).</li>
+  <li><code>any</code> means some tool. Forced means that tool. <code>auto</code> means the model's choice.</li>
+  <li><code>strict: true</code> has no maxItems, maxLength, minimum or maximum.</li>
+  <li><code>.mcp.json</code> is the team's. <code>~/.claude.json</code> is yours.</li>
+  <li>Resources show the data. Tools act on it.</li>
+  <li>Grep searches contents. Glob matches paths. Edit first, then Read + Write.</li>
+  <li>Barrel or wrapper re-export → Read it, then Grep the new name.</li>
+</ul>
+</div><div class="termblock" id="terms-d3"><h3>Domain 3 — Claude Code Configuration &amp; Workflows</h3>
+
+<h4>Key terms</h4>
+<table class="defs">
+  <thead><tr><th>Term</th><th>Definition</th><th>Task</th></tr></thead>
+  <tbody>
+    <tr><td><code>~/.claude/CLAUDE.md</code></td><td>User-level instructions; personal, not in git, applies to all your projects.</td><td>3.1</td></tr>
+    <tr><td><code>.claude/CLAUDE.md</code> / root <code>CLAUDE.md</code></td><td>Project-level team instructions, version-controlled and shared on clone.</td><td>3.1</td></tr>
+    <tr><td>Directory-level CLAUDE.md</td><td>Subfolder file with conventions for that package only.</td><td>3.1</td></tr>
+    <tr><td>CLAUDE.local.md</td><td>Personal, conventionally gitignored notes for a repo; appended after CLAUDE.md at its level.</td><td>3.1</td></tr>
+    <tr><td>Concatenation (CLAUDE.md)</td><td>All applicable files join the context; none overrides, conflicts may resolve arbitrarily.</td><td>3.1</td></tr>
+    <tr><td>@ path import</td><td><code>@./file.md</code> line that inlines another file at load time; no <code>@import</code> keyword.</td><td>3.1</td></tr>
+    <tr><td>settings.json precedence</td><td>Managed policy &gt; local &gt; project &gt; user; client-enforced.</td><td>3.1</td></tr>
+    <tr><td>Hook <code>matcher</code> / <code>if</code></td><td>Matcher names tools; <code>if</code> narrows by arguments using <code>Tool (specifier)</code> syntax.</td><td>3.1</td></tr>
+    <tr><td><code>/memory</code></td><td>Exam: shows which memory files are loaded. Now: lists/opens memory files. Loads nothing.</td><td>3.1</td></tr>
+    <tr><td><code>/context</code></td><td>Current way to see files loaded at launch under "Memory files".</td><td>3.1</td></tr>
+    <tr><td><code>/compact</code> reload behaviour</td><td>Root CLAUDE.md re-read in full; nested CLAUDE.md and scoped rules reload on demand.</td><td>3.1</td></tr>
+    <tr><td>Skill</td><td>On-demand, named workflow in Markdown; invoked with <code>/name</code> or auto-matched by description.</td><td>3.2</td></tr>
+    <tr><td><code>.claude/skills/&lt;name&gt;/SKILL.md</code></td><td>Canonical skill location; directory with required SKILL.md entrypoint.</td><td>3.2</td></tr>
+    <tr><td><code>.claude/commands/&lt;name&gt;.md</code></td><td>Flat-file command; still works; loses to a same-named skill.</td><td>3.2</td></tr>
+    <tr><td><code>context: fork</code></td><td>Runs a skill in an isolated sub-agent so verbose output stays out of the main conversation.</td><td>3.2</td></tr>
+    <tr><td><code>allowed-tools</code></td><td>Exam: restricts skill tools. Product: pre-approves listed tools.</td><td>3.2</td></tr>
+    <tr><td><code>disallowed-tools</code></td><td>Removes tools while a skill runs — the real restriction.</td><td>3.2</td></tr>
+    <tr><td><code>argument-hint</code></td><td>Exam: prompts for required params. Product: autocomplete hint.</td><td>3.2</td></tr>
+    <tr><td><code>description</code> (skill)</td><td>Text Claude matches requests against for auto-invocation.</td><td>3.2</td></tr>
+    <tr><td><code>disable-model-invocation</code></td><td>When true, skill only runs when typed by a user.</td><td>3.2</td></tr>
+    <tr><td>Path-specific rule</td><td><code>.claude/rules/</code> file with <code>paths:</code> globs; loads only for matching files.</td><td>3.3</td></tr>
+    <tr><td>Glob <code>**</code></td><td>Matches across any directory depth (e.g. <code>**/*.test.tsx</code>).</td><td>3.3</td></tr>
+    <tr><td>Loaded line</td><td>Terminal notice when an on-demand rule or nested CLAUDE.md loads.</td><td>3.3</td></tr>
+    <tr><td>Plan mode</td><td>Investigate and propose without writing files until approved.</td><td>3.4</td></tr>
+    <tr><td>Direct execution</td><td>Make changes immediately, no planning phase.</td><td>3.4</td></tr>
+    <tr><td><code>--permission-mode plan</code> / Shift+Tab / <code>/plan</code></td><td>Ways to enter plan mode.</td><td>3.4</td></tr>
+    <tr><td>Explore subagent</td><td>Isolated discovery helper that returns summaries.</td><td>3.4</td></tr>
+    <tr><td>Plan-then-execute hybrid</td><td>Design in plan mode, then implement consistently with direct execution.</td><td>3.4</td></tr>
+    <tr><td>Concrete input/output examples</td><td>2–3 before/after pairs to fix inconsistent interpretation.</td><td>3.5</td></tr>
+    <tr><td>Test-driven iteration</td><td>Tests first; share failures as precise feedback.</td><td>3.5</td></tr>
+    <tr><td>Interview pattern</td><td>Claude asks clarifying questions before implementing, for unfamiliar domains.</td><td>3.5</td></tr>
+    <tr><td>Batch vs sequential feedback</td><td>Interacting fixes together; independent fixes one at a time.</td><td>3.5</td></tr>
+    <tr><td><code>-p</code> / <code>--print</code></td><td>Non-interactive mode: run, print to stdout, exit.</td><td>3.6</td></tr>
+    <tr><td><code>--output-format json</code></td><td>Single JSON envelope with result, session ID, cost/usage.</td><td>3.6</td></tr>
+    <tr><td><code>--json-schema</code> / <code>structured_output</code></td><td>Schema-validated output placed in the envelope's <code>structured_output</code> field.</td><td>3.6</td></tr>
+    <tr><td>Session context isolation</td><td>Independent review session without the generator's reasoning.</td><td>3.6</td></tr>
+    <tr><td>Incremental review context</td><td>Prior findings passed in; report only new/unaddressed issues.</td><td>3.6</td></tr>
+    <tr><td><code>--append-system-prompt</code> vs <code>--system-prompt</code></td><td>Add to default prompt vs replace it entirely.</td><td>3.6</td></tr>
+    <tr><td><code>--bare</code></td><td>Minimal mode skipping CLAUDE.md, hooks, skills, plugins, MCP, auto memory.</td><td>3.6</td></tr>
+    <tr><td>Message Batches API</td><td>50% cheaper, up to 24 h, no latency SLA.</td><td>3.6</td></tr>
+    <tr><td><code>anthropics/claude-code-action@v1</code></td><td>GitHub Action running Claude Code; flags via <code>claude_args</code>.</td><td>3.6</td></tr>
+    <tr><td>Git worktree</td><td>Separate working directory/branch of a repo for parallel sessions.</td><td>3.6</td></tr>
+  </tbody>
+</table>
+
+<h4>Key distinctions (X vs Y)</h4>
+<table>
+  <thead><tr><th>Concept A</th><th>Concept B</th><th>How to tell them apart</th></tr></thead>
+  <tbody>
+    <tr><td>User-level CLAUDE.md</td><td>Project-level CLAUDE.md</td><td>Home directory, personal, unshared vs in repo, shared on clone.</td></tr>
+    <tr><td>CLAUDE.md</td><td>settings.json</td><td>Guidance concatenated without precedence vs client-enforced with strict precedence.</td></tr>
+    <tr><td>@ imports</td><td>Path-scoped rules</td><td>Imports tidy files but load everything; scoped rules load only when relevant.</td></tr>
+    <tr><td>Directory CLAUDE.md</td><td>Path-specific rule</td><td>One folder vs a file type across any folders via globs.</td></tr>
+    <tr><td>Skill</td><td>CLAUDE.md / rules</td><td>On-demand workflow vs always-on conventions.</td></tr>
+    <tr><td><code>.claude/skills/x/SKILL.md</code></td><td><code>.claude/commands/x.md</code></td><td>Directory + entrypoint, supporting files, auto-discovery, wins clashes vs flat legacy file.</td></tr>
+    <tr><td><code>allowed-tools</code> (exam)</td><td><code>allowed-tools</code> (product)</td><td>Restricts tools vs pre-approves them; product restriction is <code>disallowed-tools</code>.</td></tr>
+    <tr><td>Plan mode</td><td>Direct execution</td><td>Ambiguity/design decisions present vs known fix, location and approach.</td></tr>
+    <tr><td>Input/output examples</td><td>Interview pattern</td><td>Developer knows the target but model misreads vs developer lacks domain knowledge.</td></tr>
+    <tr><td>Batch feedback</td><td>Sequential feedback</td><td>Issues interact vs issues independent.</td></tr>
+    <tr><td><code>--append-system-prompt</code></td><td><code>--system-prompt</code></td><td>Keeps default tool/safety guidance vs drops all of it.</td></tr>
+    <tr><td>Real-time API</td><td>Batch API</td><td>Blocking, someone waits vs overnight/weekly, 50% cheaper, no SLA.</td></tr>
+  </tbody>
+</table>
+
+<h4>Decision points</h4>
+<table>
+  <thead><tr><th>If the scenario says…</th><th>Choose…</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>New teammate on same repo/branch gets inconsistent results</td><td>Move conventions from <code>~/.claude/CLAUDE.md</code> to project level</td><td>User-level config is not shared via git</td></tr>
+    <tr><td>A rule must hold on every single run</td><td>settings.json or a hook</td><td>CLAUDE.md compliance is not guaranteed</td></tr>
+    <tr><td>Need to see which memory files loaded</td><td><code>/memory</code> (exam) — <code>/context</code> in practice</td><td>Diagnostic only; loads nothing</td></tr>
+    <tr><td>Conventions for test files co-located in dozens of folders</td><td><code>.claude/rules/</code> with <code>paths:</code> globs</td><td>One file, loads only when relevant</td></tr>
+    <tr><td>Team-wide slash command available on clone</td><td><code>.claude/skills/</code> (or <code>.claude/commands/</code>)</td><td>Project scope is in git</td></tr>
+    <tr><td>Skill output is long and clutters the conversation</td><td><code>context: fork</code></td><td>Isolated sub-agent returns a summary</td></tr>
+    <tr><td>Personal variant of a team skill</td><td><code>~/.claude/skills/</code> with a different name</td><td>Doesn't affect teammates or the team version</td></tr>
+    <tr><td>Requirements state architectural restructuring</td><td>Plan mode from the start</td><td>Complexity is known, not emerging</td></tr>
+    <tr><td>Single function bug with clear stack trace</td><td>Direct execution</td><td>No design decision to make</td></tr>
+    <tr><td>Library swap across many files</td><td>Plan, then direct execution</td><td>One consistent pattern applied everywhere</td></tr>
+    <tr><td>Prose instruction gives different results each run</td><td>2–3 input/output examples</td><td>Examples generalise better than prose</td></tr>
+    <tr><td>Developer new to the domain</td><td>Interview pattern</td><td>Surfaces unconsidered requirements</td></tr>
+    <tr><td>CI job hangs waiting for input</td><td><code>claude -p</code></td><td>Print mode runs and exits</td></tr>
+    <tr><td>CI review repeats the same comments each push</td><td>Pass prior findings; report new/unaddressed only</td><td>Keeps signal high and trust intact</td></tr>
+    <tr><td>Blocking pre-merge check vs nightly audit</td><td>Real-time vs Batch API</td><td>Batch has no latency SLA</td></tr>
+  </tbody>
+</table>
+
+<h4>Exam traps</h4>
+<ul>
+  <li>"Run /memory to load the config" → commands only diagnose; fix where the file lives.</li>
+  <li>"The more specific CLAUDE.md overrides the other" → no precedence; use settings.json/hook for hard rules.</li>
+  <li><code>@import path</code> syntax → just <code>@path</code>.</li>
+  <li>CLAUDE.md in every directory for cross-cutting conventions → glob-scoped rule.</li>
+  <li>File-type conventions in root CLAUDE.md → wastes tokens; scoped rule.</li>
+  <li>Flat <code>.claude/skills/review.md</code> → needs <code>review/SKILL.md</code>.</li>
+  <li>Team command in <code>~/.claude/</code> → not shared; project path.</li>
+  <li>Always-on conventions in a skill → CLAUDE.md or rules.</li>
+  <li>Plan mode for a clear single-file fix → direct execution.</li>
+  <li>"Start direct, switch to plan if it gets hard" when complexity is stated → plan upfront.</li>
+  <li>Rewriting prose when output varies → concrete examples.</li>
+  <li>Interacting fixes one at a time → batch them.</li>
+  <li><code>CLAUDE_HEADLESS=true</code> / <code>--batch</code> / <code>&lt; /dev/null</code> → <code>-p</code>.</li>
+  <li>Self-review in the generating session → independent instance.</li>
+  <li>Batch API for a pre-merge gate → real-time.</li>
+</ul>
+
+<h4>Quick-revision pointers</h4>
+<ul>
+  <li><code>.claude/</code> = shared via git; <code>~/.claude/</code> = personal.</li>
+  <li>CLAUDE.md files concatenate; last read is not the winner.</li>
+  <li>Managed &gt; local &gt; project &gt; user — settings.json only.</li>
+  <li>Imports organise; scoped rules shrink context.</li>
+  <li>Rules without <code>paths:</code> load every session.</li>
+  <li>Skill = folder + SKILL.md; skill beats same-named command.</li>
+  <li><code>context: fork</code> → verbose skills.</li>
+  <li>Exam: <code>allowed-tools</code> restricts; <code>argument-hint</code> prompts.</li>
+  <li>Mode choice = ambiguity, not difficulty.</li>
+  <li>Explore subagent keeps discovery noise out.</li>
+  <li>Prose misread → examples; edge cases → tests; new domain → interview.</li>
+  <li>CI: <code>-p</code>, JSON + schema → <code>.structured_output</code>.</li>
+  <li>Review in a separate session; feed prior findings.</li>
+  <li>Append system prompt to keep defaults.</li>
+  <li>Domain 3 = 20% of the exam.</li>
+</ul>
+</div><div class="termblock" id="terms-d4"><h3>Domain 4 — Prompt Engineering &amp; Structured Output</h3>
+
+<h4>Key terms</h4>
+<table class="defs">
+  <thead><tr><th>Term</th><th>Definition</th><th>Task</th></tr></thead>
+  <tbody>
+    <tr><td>System prompt</td><td>Standing instructions applied to every input.</td><td>4.1</td></tr>
+    <tr><td>Explicit categorical criteria</td><td>Named categories of what to report and what to skip, with specific triggers.</td><td>4.1</td></tr>
+    <tr><td>Vague instruction</td><td>"Be conservative", "high-confidence only" — no actionable rule.</td><td>4.1</td></tr>
+    <tr><td>False positive</td><td>A reported finding that is wrong.</td><td>4.1</td></tr>
+    <tr><td>Precision</td><td>Share of a category's findings that are correct.</td><td>4.1</td></tr>
+    <tr><td>Trust recovery</td><td>Temporarily disable a noisy category, refine, re-enable when precision improves.</td><td>4.1</td></tr>
+    <tr><td>Severity calibration</td><td>Defining severity levels with concrete code examples, not prose.</td><td>4.1</td></tr>
+    <tr><td>Few-shot prompting</td><td>Including worked input/output examples (with reasoning) in the prompt.</td><td>4.2</td></tr>
+    <tr><td>Targeted examples</td><td>2–4 examples aimed at the specific failing or ambiguous cases.</td><td>4.2</td></tr>
+    <tr><td>Example reasoning</td><td>Why the output was chosen over alternatives; enables generalisation.</td><td>4.2</td></tr>
+    <tr><td>Narrative extraction</td><td>Extracting values written in prose rather than tables.</td><td>4.2</td></tr>
+    <tr><td>JSON schema</td><td>Definition of fields, types and required fields.</td><td>4.3</td></tr>
+    <tr><td>tool_use (structured output)</td><td>Model returns data as tool-call arguments filling a schema — top reliability tier.</td><td>4.3</td></tr>
+    <tr><td>Prompt-based JSON</td><td>JSON requested in plain text; can be malformed.</td><td>4.3</td></tr>
+    <tr><td>Syntax error</td><td>Malformed JSON / structural schema violation; removed by tool_use.</td><td>4.3</td></tr>
+    <tr><td>Semantic error</td><td>Valid structure, wrong values (bad sums, misplaced values, fabrication).</td><td>4.3 / 4.4</td></tr>
+    <tr><td>tool_choice "auto"</td><td>Model may call a tool or answer in text (default).</td><td>4.3</td></tr>
+    <tr><td>tool_choice "any"</td><td>Must call some tool; model chooses which.</td><td>4.3</td></tr>
+    <tr><td>Forced tool_choice</td><td><code>{"type":"tool","name":"…"}</code> — must call that tool.</td><td>4.3</td></tr>
+    <tr><td>Nullable field</td><td>Field allowed to be null; primary defence against fabrication.</td><td>4.3</td></tr>
+    <tr><td>"unclear" enum value</td><td>Option for genuinely ambiguous sources.</td><td>4.3</td></tr>
+    <tr><td>"other" + detail</td><td>Extensible category with a freeform description field.</td><td>4.3</td></tr>
+    <tr><td>Format normalisation</td><td>Prompt rules for consistent formats (ISO 8601 dates, plain decimals).</td><td>4.3</td></tr>
+    <tr><td>strict: true</td><td>Newer tool flag guaranteeing schema-valid tool inputs.</td><td>4.3 / 4.4</td></tr>
+    <tr><td>Validation-retry loop</td><td>Validate output; on failure re-request with feedback.</td><td>4.4</td></tr>
+    <tr><td>Retry-with-error-feedback</td><td>Retry including original doc, failed extraction and specific error.</td><td>4.4</td></tr>
+    <tr><td>Retry effectiveness boundary</td><td>Retries fix errors where info is present, never absent info.</td><td>4.4</td></tr>
+    <tr><td>calculated_total / stated_total</td><td>Paired fields exposing sum discrepancies inside the output.</td><td>4.4</td></tr>
+    <tr><td>conflict_detected</td><td>Boolean flagging contradictions in the source.</td><td>4.4</td></tr>
+    <tr><td>detected_pattern</td><td>Field naming the construct that triggered a finding; used in dismissal analysis.</td><td>4.4</td></tr>
+    <tr><td>Pydantic validator</td><td>Python rule enforcing cross-field semantics; yields per-field errors.</td><td>4.4</td></tr>
+    <tr><td>Message Batches API</td><td>Bulk async requests: 50% cheaper, ≤24 h, no SLA.</td><td>4.5</td></tr>
+    <tr><td>Blocking workflow</td><td>Someone or something waits on the result → synchronous.</td><td>4.5</td></tr>
+    <tr><td>Latency-tolerant workflow</td><td>Results used later → batch-eligible.</td><td>4.5</td></tr>
+    <tr><td>custom_id</td><td>Per-request ID correlating batch requests and results.</td><td>4.5</td></tr>
+    <tr><td>expired</td><td>Batch result for work not finished in 24 h; resubmit.</td><td>4.5</td></tr>
+    <tr><td>Sample-set refinement</td><td>Tuning prompts on 5–10 representative docs before a full batch.</td><td>4.5</td></tr>
+    <tr><td>Self-review</td><td>Same-session review that keeps original reasoning — biased.</td><td>4.6</td></tr>
+    <tr><td>Independent instance</td><td>Fresh call with no prior reasoning context.</td><td>4.6</td></tr>
+    <tr><td>Attention dilution</td><td>Uneven attention across a large single-pass review.</td><td>4.6</td></tr>
+    <tr><td>Per-file local pass</td><td>Focused review of one file per call (+ interface summary).</td><td>4.6</td></tr>
+    <tr><td>Cross-file integration pass</td><td>Separate call checking data flow, API contracts, contradictions.</td><td>4.6</td></tr>
+    <tr><td>Calibrated confidence threshold</td><td>Routing cut-off validated on labelled sets.</td><td>4.6</td></tr>
+  </tbody>
+</table>
+
+<h4>Key distinctions (X vs Y)</h4>
+<table>
+  <thead><tr><th>Concept A</th><th>Concept B</th><th>How to tell them apart</th></tr></thead>
+  <tbody>
+    <tr><td>Explicit criteria</td><td>Vague instructions</td><td>Criteria name what to flag/skip; vague wording ("conservative") defines nothing.</td></tr>
+    <tr><td>Confidence filtering</td><td>Confidence routing</td><td>Filtering replaces criteria (wrong); routing sends uncertain findings to humans after criteria exist (right).</td></tr>
+    <tr><td>Few-shot examples</td><td>More instructions</td><td>Examples show the target; instructions re-describe it. Examples fix inconsistency.</td></tr>
+    <tr><td>tool_use + schema</td><td>Prompt-based JSON</td><td>tool_use guarantees structure; prompt JSON may be malformed.</td></tr>
+    <tr><td>Syntax error</td><td>Semantic error</td><td>Syntax = broken shape (schema fixes); semantic = wrong values (validation + retry).</td></tr>
+    <tr><td>tool_choice "auto"</td><td>tool_choice "any"</td><td>auto may answer in text; any must call a tool (model picks which).</td></tr>
+    <tr><td>"any"</td><td>Forced named tool</td><td>any = flexible choice among tools; forced = one specific mandatory tool.</td></tr>
+    <tr><td>Fixable extraction error</td><td>Unfixable error</td><td>Fixable: info is in the source (retry). Unfixable: info absent/external (review or null).</td></tr>
+    <tr><td>Naive retry</td><td>Retry with error feedback</td><td>Feedback retry includes doc + failed output + specific error; naive repeats mistakes.</td></tr>
+    <tr><td>Synchronous API</td><td>Batch API</td><td>Sync for blocking work; batch (50% cheaper, ≤24 h, no SLA) for latency-tolerant work.</td></tr>
+    <tr><td>Self-review</td><td>Independent instance review</td><td>Same session keeps reasoning and confirms itself; fresh instance judges output alone.</td></tr>
+    <tr><td>Raw confidence</td><td>Calibrated threshold</td><td>Raw is uncalibrated self-view; calibrated is validated on labelled sets and fit for routing.</td></tr>
+  </tbody>
+</table>
+
+<h4>Decision points</h4>
+<table>
+  <thead><tr><th>If the scenario says…</th><th>Choose…</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Reviews full of false positives, prompt says "be conservative"</td><td>Explicit report/skip categories with code examples</td><td>Gives the model an actionable rule.</td></tr>
+    <tr><td>One noisy category; developers now ignore everything</td><td>Temporarily disable that category while refining it</td><td>Restores trust in accurate categories.</td></tr>
+    <tr><td>Severity labels inconsistent across runs</td><td>Code examples per severity level</td><td>Removes interpretation of prose.</td></tr>
+    <tr><td>Detailed format instructions, output still varies</td><td>2–4 few-shot examples with reasoning</td><td>Showing beats describing.</td></tr>
+    <tr><td>Fields found in tables but empty in prose</td><td>Few-shot covering narrative + table extraction</td><td>Teaches structural variety.</td></tr>
+    <tr><td>Occasional unparseable JSON</td><td>tool_use with a JSON schema</td><td>Eliminates syntax errors.</td></tr>
+    <tr><td>Model invents values for absent fields</td><td>Make those fields optional/nullable</td><td>Removes pressure to fabricate.</td></tr>
+    <tr><td>Several schemas, unknown document type, must be structured</td><td>tool_choice "any"</td><td>Guaranteed tool call, flexible choice.</td></tr>
+    <tr><td>Metadata must be extracted before enrichment</td><td>Forced named tool, then reset to auto</td><td>Mandatory first step; avoid a loop.</td></tr>
+    <tr><td>Line items ≠ total; missed item is on the page</td><td>Retry with doc + failed output + specific error</td><td>Fixable — info present.</td></tr>
+    <tr><td>Required field not in the source at all</td><td>Human review (or null)</td><td>Retries cannot create absent data.</td></tr>
+    <tr><td>Source states two different payment terms</td><td>Extract both + conflict_detected → review</td><td>Picking one is guesswork; retry can't resolve it.</td></tr>
+    <tr><td>Manager wants all workloads on batch for savings</td><td>Batch only latency-tolerant; blocking stays sync</td><td>Batch has no SLA, up to 24 h.</td></tr>
+    <tr><td>Batch had some failures</td><td>Resubmit only failed custom_ids, modified</td><td>Avoid paying again for successes.</td></tr>
+    <tr><td>Large multi-file PR reviewed inconsistently</td><td>Per-file passes + cross-file integration pass</td><td>Fixes attention dilution.</td></tr>
+  </tbody>
+</table>
+
+<h4>Exam traps</h4>
+<ul>
+  <li>"Only report high-confidence findings" → explicit categorical criteria.</li>
+  <li>Confidence thresholds to cut false positives → criteria first; confidence only for routing.</li>
+  <li>Keep all categories on while fixing one → temporarily disable the noisy one.</li>
+  <li>"Add more detailed instructions" for inconsistent format → few-shot examples.</li>
+  <li>Dozens of examples for every case → 2–4 targeted examples with reasoning.</li>
+  <li>tool_use prevents all extraction errors → only syntax; validate semantics.</li>
+  <li>"auto" guarantees a tool call → use "any" or a forced tool.</li>
+  <li>Make every field required for completeness → nullable for possibly-missing data.</li>
+  <li>Retry every failure / retry without the error → retry fixable ones with specific feedback.</li>
+  <li>Ask the model to find a field that isn't in the document → human review / null.</li>
+  <li>Pydantic redundant once schema enforced → validators still needed for cross-field rules.</li>
+  <li>Switch everything to batch → blocking work stays synchronous.</li>
+  <li>Batch results usually arrive fast → design for 24 h worst case.</li>
+  <li>Self-review / extended thinking in same session → independent instance.</li>
+  <li>Larger context window for big PRs → per-file + integration passes.</li>
+</ul>
+
+<h4>Quick-revision pointers</h4>
+<ul>
+  <li>Explicit criteria &gt; vague wording &gt; confidence filtering.</li>
+  <li>One noisy category kills trust in all — pause it.</li>
+  <li>Severity → code examples, not prose.</li>
+  <li>Inconsistency → few-shot first; 2–4 examples (exam), with reasoning.</li>
+  <li>Malformed JSON → tool_use; fabricated values → nullable fields.</li>
+  <li>tool_choice: auto (may skip), any (must, model picks), forced (must, named).</li>
+  <li>tool_choice is per request — reset after a forced call.</li>
+  <li>Exam: three tool_choice modes, two-tier reliability hierarchy.</li>
+  <li>Retry payload = document + failed extraction + specific error.</li>
+  <li>Absent information → never retry; review or null.</li>
+  <li>calculated_total vs stated_total, conflict_detected, detected_pattern.</li>
+  <li>Batch: 50% off, ≤24 h, no SLA, no mid-request tools, custom_id.</li>
+  <li>SLA − 24 h = buffer; submit more often than the buffer (30 h → every 4 h).</li>
+  <li>Independent reviewer, per-file + integration passes.</li>
+  <li>Route on calibrated thresholds from labelled sets only.</li>
+</ul>
+</div><div class="termblock" id="terms-d5"><h3>Domain 5 — Context Management &amp; Reliability</h3>
+
+<h4>Key terms</h4>
+<table class="defs">
+  <thead><tr><th>Term</th><th>Definition</th><th>Task</th></tr></thead>
+  <tbody>
+    <tr><td>Context window</td><td>Everything the model reads in one request: instructions, history, tool output, documents.</td><td>5.1</td></tr>
+    <tr><td>Progressive summarisation</td><td>Compressing old turns into summaries; drops exact numbers, dates and IDs.</td><td>5.1</td></tr>
+    <tr><td>Persistent case facts block</td><td>Never-summarised structured block of transactional facts, included in every prompt.</td><td>5.1</td></tr>
+    <tr><td>Lost in the middle</td><td>Content in the middle of long inputs is missed or under-weighted versus the start and end.</td><td>5.1</td></tr>
+    <tr><td>Tool result trimming</td><td>Cutting tool output to the needed fields before it enters history (PostToolUse hook or tool code).</td><td>5.1</td></tr>
+    <tr><td>Stateless API</td><td>No server-side session by default; send full conversation history on every request.</td><td>5.1</td></tr>
+    <tr><td>Prompt caching</td><td>Reusing a processed static prompt prefix (cache_control) to cut cost; only its existence and purpose are tested.</td><td>5.1</td></tr>
+    <tr><td>Upstream agent optimisation</td><td>Subagents return structured facts, citations, relevance scores and metadata instead of reasoning chains.</td><td>5.1</td></tr>
+    <tr><td>Escalation trigger</td><td>Condition for handing a case to a human. Valid: explicit request, policy gap, inability to progress.</td><td>5.2</td></tr>
+    <tr><td>First-contact resolution (FCR)</td><td>Share of cases resolved without a hand-off; harmed by miscalibrated escalation.</td><td>5.2</td></tr>
+    <tr><td>Policy gap</td><td>Policy is silent on the situation; escalate.</td><td>5.2</td></tr>
+    <tr><td>Policy violation</td><td>Policy gives a clear "no"; the agent declines itself.</td><td>5.2</td></tr>
+    <tr><td>Sentiment-based escalation</td><td>Escalating on detected frustration; unreliable because emotion ≠ complexity.</td><td>5.2</td></tr>
+    <tr><td>Self-reported confidence</td><td>Model rating its own certainty; poorly calibrated, so not an escalation signal.</td><td>5.2</td></tr>
+    <tr><td>Disambiguation</td><td>Asking for extra identifiers when a lookup returns multiple matches.</td><td>5.2</td></tr>
+    <tr><td>Few-shot escalation examples</td><td>Sample cases in the system prompt showing escalate vs resolve and the handoff format.</td><td>5.2</td></tr>
+    <tr><td>Structured error context</td><td>Failure type + attempted action + partial results + alternative approaches.</td><td>5.3</td></tr>
+    <tr><td>Failure types</td><td>Transient, validation, business, permission; each implies a different recovery.</td><td>5.3</td></tr>
+    <tr><td>Silent suppression</td><td>Returning a failure as an empty success; the worst anti-pattern.</td><td>5.3</td></tr>
+    <tr><td>Workflow termination</td><td>Killing the whole pipeline over one failure; discards completed work.</td><td>5.3</td></tr>
+    <tr><td>Access failure</td><td>The query never executed (timeout, connection, permission); consider retry.</td><td>5.3</td></tr>
+    <tr><td>Valid empty result</td><td>The query ran and found nothing; it is the answer, no retry.</td><td>5.3</td></tr>
+    <tr><td>Coverage annotation</td><td>Output note showing which topics are well supported, limited or missing, and why.</td><td>5.3</td></tr>
+    <tr><td>Local recovery</td><td>Subagent retries/falls back on transient errors before propagating.</td><td>5.3</td></tr>
+    <tr><td>Context degradation</td><td>The model stops using earlier specific findings as verbose output piles up; not a token-limit issue.</td><td>5.4</td></tr>
+    <tr><td>Scratchpad file</td><td>File of key findings, written and re-read, outside the context; primary fix for degradation.</td><td>5.4</td></tr>
+    <tr><td>Context isolation</td><td>Main value of subagents: verbose exploration stays out of the coordinator's context.</td><td>5.4</td></tr>
+    <tr><td>Summary injection / cold start</td><td>Giving later-phase subagents a summary of earlier findings so they don't redo the work.</td><td>5.4</td></tr>
+    <tr><td>/compact</td><td>Claude Code command that summarises the session; use proactively, with "keep …" instructions.</td><td>5.4</td></tr>
+    <tr><td>State manifest</td><td>File at a known path with explored paths, findings, phase and next steps; loaded and injected on resume.</td><td>5.4</td></tr>
+    <tr><td>Aggregate metrics trap</td><td>Trusting one overall accuracy figure that hides weak document types or fields.</td><td>5.5</td></tr>
+    <tr><td>Segment</td><td>Document type, field, or their combination, measured separately.</td><td>5.5</td></tr>
+    <tr><td>Field-level confidence</td><td>A confidence score per extracted field; raw values are uncalibrated.</td><td>5.5</td></tr>
+    <tr><td>Labelled validation set</td><td>Ground-truth documents used to build calibration curves and thresholds.</td><td>5.5</td></tr>
+    <tr><td>Calibration curve / threshold</td><td>Actual accuracy per reported confidence; the per-field cut-off chosen from it.</td><td>5.5</td></tr>
+    <tr><td>Stratified random sampling</td><td>Human checks drawn from every stratum, including high-confidence automated output.</td><td>5.5</td></tr>
+    <tr><td>Novel error pattern</td><td>A failure type absent from the validation set; caught only by sampling automated items.</td><td>5.5</td></tr>
+    <tr><td>Reviewer capacity prioritisation</td><td>Serving the most uncertain items first from a dynamically sorted queue.</td><td>5.5</td></tr>
+    <tr><td>Information provenance</td><td>Traceable source and trust level for every claim.</td><td>5.6</td></tr>
+    <tr><td>Claim-source mapping</td><td>Claim, source URL, document name, relevant excerpt, publication date.</td><td>5.6</td></tr>
+    <tr><td>Conflict annotation</td><td>Presenting all conflicting values with attribution and a possible explanation.</td><td>5.6</td></tr>
+    <tr><td>Temporal awareness</td><td>Using dates to read differing figures as trends rather than contradictions.</td><td>5.6</td></tr>
+    <tr><td>Content-appropriate rendering</td><td>Tables for financial data, prose for news, lists for technical findings.</td><td>5.6</td></tr>
+  </tbody>
+</table>
+
+<h4>Key distinctions (X vs Y)</h4>
+<table>
+  <thead><tr><th>Concept A</th><th>Concept B</th><th>How to tell them apart</th></tr></thead>
+  <tbody>
+    <tr><td>Context degradation (5.4)</td><td>Context exhaustion</td><td>Degradation = attention drifts to recent verbose output and the agent says "typical patterns"; a bigger window doesn't help. Exhaustion = literally out of tokens.</td></tr>
+    <tr><td>Lost in the middle (5.1)</td><td>Context degradation (5.4)</td><td>Lost-in-the-middle concerns position inside one long aggregated input (fix: key findings first, headers). Degradation is drift over a long session (fix: scratchpad).</td></tr>
+    <tr><td>Trimming</td><td>Prompt caching</td><td>Trimming changes what the model sees; caching only avoids paying to reprocess an unchanged prefix.</td></tr>
+    <tr><td>Policy gap</td><td>Policy violation</td><td>Gap: policy silent → escalate. Violation: documented "no" → agent declines.</td></tr>
+    <tr><td>Frustrated customer</td><td>Explicit human request</td><td>Frustration → acknowledge and offer resolution; escalate only if they repeat the request. Explicit request → escalate immediately.</td></tr>
+    <tr><td>Access failure</td><td>Valid empty result</td><td>Did the query execute? No → consider retry. Yes, zero hits → that is the answer.</td></tr>
+    <tr><td>Silent suppression</td><td>Workflow termination</td><td>Suppression hides the failure (empty success); termination over-reacts (kills everything). Both wrong; use structured propagation.</td></tr>
+    <tr><td>Raw confidence</td><td>Calibrated confidence</td><td>Raw = model's guess; calibrated = mapped to measured accuracy using a labelled set.</td></tr>
+    <tr><td>One-off segment validation</td><td>Stratified random sampling</td><td>Validation happens once before automating; sampling continues afterwards to track accuracy and catch novel errors.</td></tr>
+    <tr><td>Conflicting sources</td><td>Temporal difference</td><td>Same period, different values → annotate both. Different dates → likely a trend; show dates.</td></tr>
+    <tr><td>Subagents for parallelism</td><td>Subagents for context isolation</td><td>The exam's primary value is isolation, keeping verbose output out of the coordinator.</td></tr>
+  </tbody>
+</table>
+
+<h4>Decision points</h4>
+<table>
+  <thead><tr><th>If the scenario says…</th><th>Choose…</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Agent forgets amounts/dates/order numbers after summarisation</td><td>Persistent case facts block</td><td>Facts live outside summarised history and appear in every prompt</td></tr>
+    <tr><td>Synthesis agent misses findings in a long combined input</td><td>Key findings summary first + section headers</td><td>Structural fix for a position effect</td></tr>
+    <tr><td>Tool returns dozens of irrelevant fields</td><td>Trim before it enters history</td><td>Untrimmed output costs tokens every later turn</td></tr>
+    <tr><td>Customer says "get me a human"</td><td>Escalate in that reply</td><td>Absolute rule; no investigation first</td></tr>
+    <tr><td>Request not covered by policy</td><td>Escalate (policy gap)</td><td>Agent cannot create policy</td></tr>
+    <tr><td>Multiple matching customer records</td><td>Ask for extra identifiers</td><td>Heuristic picks risk privacy and wrong-account actions</td></tr>
+    <tr><td>Low FCR: easy cases escalated, hard ones kept</td><td>Explicit criteria + few-shot in system prompt</td><td>Fixes unclear boundaries; prompt before architecture</td></tr>
+    <tr><td>Subagent times out</td><td>Structured error context</td><td>Coordinator can retry, use alternatives, keep partials or escalate</td></tr>
+    <tr><td>Query ran and returned nothing</td><td>Accept as the answer</td><td>Valid empty result; retry is waste</td></tr>
+    <tr><td>One source unavailable in the final report</td><td>Coverage annotation</td><td>Makes the gap visible instead of looking irrelevant</td></tr>
+    <tr><td>Agent drifts to "typical patterns" in a long exploration</td><td>Scratchpad files</td><td>Findings persist outside the degrading context</td></tr>
+    <tr><td>Phase 2 subagents redo Phase 1 work</td><td>Inject Phase 1 summary</td><td>Subagents don't inherit history (cold start)</td></tr>
+    <tr><td>Long session crashed mid-exploration</td><td>Load state manifest, inject into prompts</td><td>Resume from next steps instead of restarting</td></tr>
+    <tr><td>97% overall accuracy, proposal to automate high-confidence</td><td>Validate by doc type × field and calibrate first</td><td>Aggregate hides weak segments; raw scores uncalibrated</td></tr>
+    <tr><td>Two credible sources report different figures</td><td>Report both with source + date</td><td>Arbitrary choice destroys information; consumer decides</td></tr>
+  </tbody>
+</table>
+
+<h4>Exam traps</h4>
+<ul>
+  <li>Instruct the summariser to keep numbers verbatim / enlarge the window → <strong>case facts block</strong>.</li>
+  <li>"Tell the model to read everything carefully" → <strong>restructure: key findings first, headers</strong>.</li>
+  <li>Keep full tool results "in case" → <strong>trim to relevant fields</strong>.</li>
+  <li>Drop old messages freely → <strong>stateless API needs full history; use facts block + summarisation</strong>.</li>
+  <li>Escalate on negative sentiment → <strong>explicit criteria; resolve simple angry cases</strong>.</li>
+  <li>Escalate on low self-rated confidence → <strong>poorly calibrated; explicit criteria + few-shot</strong>.</li>
+  <li>Train a classifier first → <strong>prompt optimisation precedes architecture</strong>.</li>
+  <li>Pick the most recent/active matching record → <strong>ask for identifiers</strong>.</li>
+  <li>Return empty success on timeout → <strong>structured error context</strong>.</li>
+  <li>Retry with backoff, then generic "unavailable" → <strong>still hides query, partials and alternatives</strong>.</li>
+  <li>Abort the pipeline on one failure → <strong>targeted recovery with partial results</strong>.</li>
+  <li>Restart the session / bigger window for degradation → <strong>scratchpad + manifest</strong>.</li>
+  <li>Use /compact only at the limit → <strong>use it proactively</strong>.</li>
+  <li>Sample only low-confidence items → <strong>stratified sampling incl. high-confidence</strong>.</li>
+  <li>Pick newest / average / most authoritative value → <strong>annotate both with attribution and dates</strong>.</li>
+</ul>
+
+<h4>Quick-revision pointers</h4>
+<ul>
+  <li>Summaries lose numbers → case facts block, every prompt, never summarised.</li>
+  <li>Position problem → structural fix (top summary, headers).</li>
+  <li>Trim tool output in a PostToolUse hook before it enters history.</li>
+  <li>API is stateless → send complete history.</li>
+  <li>Prompt caching: static first, cache_control at end of static block; only "exists and why" is tested.</li>
+  <li>3 valid triggers: human asked, policy gap, stuck after a genuine try.</li>
+  <li>2 invalid triggers: sentiment, self-confidence.</li>
+  <li>Structured error = type + attempt + partials + alternatives.</li>
+  <li>Access failure → retry; valid empty → answer.</li>
+  <li>Degradation is attention, not tokens → scratchpad.</li>
+  <li>Subagents = context isolation; inject summaries, not transcripts.</li>
+  <li>Crash → state manifest (exam), even though current Claude Code can resume subagent sessions.</li>
+  <li>Aggregate 97% can hide ~45% segments → validate by type × field.</li>
+  <li>Calibrate on labelled data; sample high-confidence items; most uncertain first.</li>
+  <li>Provenance: claim, URL, document, excerpt, date; conflicts → show both; financial → table, news → prose, technical → list.</li>
+</ul>
+</div></section></article></main>
+  <footer class="portal-footer"><a href="index.html">Back to the study library</a></footer>
+</body>
+</html>

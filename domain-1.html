@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Domain 1: Agentic Architecture &amp; Orchestration study notes and practice questions.">
+  <title>Domain 1 · Agentic Architecture &amp; Orchestration | AI Study Portal</title>
+  <link rel="stylesheet" href="portal-theme.css">
+  <script src="study-questions.js" defer></script>
+  <script src="domain-practice.js" defer></script>
+</head>
+<body class="guide-page domain-page domain-1">
+  <div class="topbar">
+    <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
+    <nav class="dtabs" aria-label="Study navigation">
+      <a href="index.html">All domains</a>
+      <a href="quick-revision.html">Quick revision</a>
+      <a href="practice-test.html">Mock exam</a>
+    </nav>
+  </div>
+  <header class="domain-banner">
+    <a class="portal-back" href="index.html">← AI Study Portal</a>
+    <div class="tag">Domain 1 · CCAR-F</div>
+    <h1>Agentic Architecture &amp; Orchestration</h1>
+    <p>Weight: 27%, the largest domain (about 16 of 60 items). This domain covers how an agent runs. It tests the agentic loop and stop_reason , hub-and-spoke coordinator/subagent orchestration, passing context explicitly to subagents, enforcing workflows in code and handing off to humans, Agent SDK hooks, decomposition strategies, and resuming or forking sessions.</p>
+    <span class="pill">7 lessons · <a href="#dq1">20 practice questions</a></span>
+  </header>
+  <main class="wrap">
+    <div class="layout">
+      <nav class="domain-index" aria-label="On this page">
+        <h3 class="index-title">On this page</h3>
+        <div class="section-index" id="section-index"></div>
+        <div class="section-index-extra">
+          <a href="quick-revision.html#terms-d1" data-section-link="terms-d1"><span class="n">11</span><span>Key distinctions</span></a>
+          <a href="#dq1" data-section-link="dq1"><span class="n">12</span><span>Quick quiz</span></a>
+        </div>
+        <div class="tasks" aria-label="Domain lessons">
+          <a href="#t1-1" aria-label="1.1 — Agentic Loops">1.1</a>
+<a href="#t1-2" aria-label="1.2 — Multi-Agent Orchestration">1.2</a>
+<a href="#t1-3" aria-label="1.3 — Subagent Invocation and Context Passing">1.3</a>
+<a href="#t1-4" aria-label="1.4 — Workflow Enforcement and Handoff">1.4</a>
+<a href="#t1-5" aria-label="1.5 — Agent SDK Hooks">1.5</a>
+<a href="#t1-6" aria-label="1.6 — Task Decomposition Strategies">1.6</a>
+<a href="#t1-7" aria-label="1.7 — Session State and Resumption">1.7</a>
+        </div>
+      </nav>
+      <article>
+        <section class="card domhead" id="d1"><div class="tag">Domain 1</div><p><strong>Weight: 27%, the largest domain (about 16 of 60 items).</strong> This domain covers how an agent runs. It tests the agentic loop and <code>stop_reason</code>, hub-and-spoke coordinator/subagent orchestration, passing context explicitly to subagents, enforcing workflows in code and handing off to humans, Agent SDK hooks, decomposition strategies, and resuming or forking sessions.</p>
+<p>Tasks: <a href="domain-1.html#t1-1">1.1 Agentic loops</a> · <a href="domain-1.html#t1-2">1.2 Orchestration patterns</a> · <a href="domain-1.html#t1-3">1.3 Subagent invocation &amp; context</a> · <a href="domain-1.html#t1-4">1.4 Workflow enforcement &amp; handoff</a> · <a href="domain-1.html#t1-5">1.5 Agent SDK hooks</a> · <a href="domain-1.html#t1-6">1.6 Task decomposition</a> · <a href="domain-1.html#t1-7">1.7 Session state &amp; resumption</a> · <a href="domain-1.html#dq1">Domain 1 questions</a></p></section>
+        <section class="chapter" id="t1-1">
+  <div class="tag">Domain 1 · Task 1.1</div>
+  <h2>1.1 — Agentic Loops</h2>
+
+  <h3 id="t1-1-s1">Key points</h3>
+  <ul>
+    <li>Claude alone produces <strong>one response per request</strong>. To act in the world it needs <strong>tools</strong> — functions in <em>your</em> code that you describe in the request.</li>
+    <li><strong>Claude never executes your tools.</strong> Its response <em>asks</em> for a tool call; your code runs the function and sends the result back.</li>
+    <li>An <strong>agent</strong> = Claude + its tools + the code that keeps the exchange going. That code is the <strong>agentic loop</strong> — the core execution cycle of every Claude agent.</li>
+    <li>The loop is <strong>deterministic control flow written in code</strong>, not a prompt trick, not a retry loop, not a single chat turn.</li>
+    <li><strong>stop_reason</strong> in every response is the <strong>only reliable signal</strong> for whether to go round again: <code>"tool_use"</code> → continue; <code>"end_turn"</code> → stop.</li>
+    <li>The most common bug lives in the step where tool results must be <strong>appended to the conversation history</strong>; skip it and the model has nothing new to reason about.</li>
+    <li>The Messages API has <strong>no server-side memory</strong> of the turn — you resend the full conversation (system prompt, prior messages, tool results) every iteration.</li>
+    <li><strong>Model-driven decision-making</strong>: Claude chooses which tool(s) to call, and in what order, from the context — flexible, handles edge cases and unplanned sequences. Contrast: a <strong>pre-configured decision tree / fixed tool sequence</strong> hard-coded by the developer.</li>
+    <li><strong>Exception:</strong> business logic needing <strong>deterministic compliance</strong> (financial, security, regulatory) is enforced <strong>in code</strong>, overriding model flexibility (see 1.4/1.5).</li>
+    <li>Every other Domain 1 topic (orchestration, subagents, hooks, sessions) builds on this loop.</li>
+  </ul>
+
+  <h3 id="t1-1-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Tool</td><td>A function in your application, described to Claude (name, description, JSON Schema <code>input_schema</code>) so Claude can request it.</td></tr>
+      <tr><td>Agentic loop</td><td>Your code's cycle: send request → read stop_reason → run requested tools → append results → resend, until finished.</td></tr>
+      <tr><td>Messages API</td><td>The interface your code calls with a conversation to get Claude's next response.</td></tr>
+      <tr><td><code>stop_reason</code></td><td>Field on every response saying <em>why</em> Claude stopped generating; the authoritative loop-control signal.</td></tr>
+      <tr><td><code>"tool_use"</code></td><td>Claude wants one or more tools run → loop continues.</td></tr>
+      <tr><td><code>"end_turn"</code></td><td>Claude has finished → loop ends; show the final answer.</td></tr>
+      <tr><td>tool_result</td><td>The block your code sends back (in a user message) holding a tool's output, matched to the tool_use block.</td></tr>
+      <tr><td>Model-driven decision-making</td><td>Claude picks the tool from context rather than following a developer-hard-coded path.</td></tr>
+      <tr><td>Safety iteration cap</td><td>A maximum loop count used only as a backstop against runaway agents — never the main stop rule.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-1-s3">How it works</h3>
+  <ol>
+    <li><strong>Send</strong> the conversation (system prompt + all prior messages + any tool results) to the Messages API.</li>
+    <li><strong>Inspect</strong> <code>response.stop_reason</code>.</li>
+    <li>If <code>"tool_use"</code>: extract each tool_use block, run the matching function(s), append the <strong>assistant response</strong> and a <strong>user message containing tool_result blocks</strong> to the history, then go to step 1.</li>
+    <li>If <code>"end_turn"</code>: return the final text to the user and exit.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Stop approach</th><th>Verdict</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Check <code>stop_reason</code></td><td>Correct</td><td>Deterministic and unambiguous.</td></tr>
+      <tr><td>Parse phrases like "I'm done"</td><td>Anti-pattern 1</td><td>Language is ambiguous ("finished the first file" ≠ finished the job).</td></tr>
+      <tr><td>Fixed iteration count as main control</td><td>Anti-pattern 2</td><td>Cuts off a 12-step task at 10; wastes calls on a 3-step task. OK only as a runaway safeguard.</td></tr>
+      <tr><td><code>content[0].type == "text"</code> means done</td><td>Anti-pattern 3</td><td>Claude often emits text <em>and</em> tool_use blocks in the same response.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-1-s4">Practical example</h3>
+  <div class="ex">
+    <p><strong>Scenario:</strong> a travel-booking agent with <code>find_booking</code> and <code>check_flight_status</code>. It works on easy questions but quits halfway on harder ones. The code treated a leading text block ("Let me pull up your booking…") as completion, even though a tool_use block followed.</p>
+<pre><code>MAX_ITERATIONS = 20          # backstop only
+messages = [{"role": "user", "content": question}]
+for i in range(MAX_ITERATIONS):
+    resp = client.messages.create(model=MODEL, tools=TOOLS,
+                                  system=SYSTEM, messages=messages)
+    messages.append({"role": "assistant", "content": resp.content})
+    if resp.stop_reason == "end_turn":
+        return final_text(resp)
+    if resp.stop_reason == "tool_use":
+        results = [{"type": "tool_result", "tool_use_id": b.id,
+                    "content": run_tool(b.name, b.input)}
+                   for b in resp.content if b.type == "tool_use"]
+        messages.append({"role": "user", "content": results})
+        continue
+    handle_other_reason(resp)      # max_tokens, pause_turn, refusal ...
+log.warning("safety cap hit")</code></pre>
+    <p>Fix = branch on <code>stop_reason</code>, regardless of what content types the response contains.</p>
+  </div>
+
+  <h3 id="t1-1-s5">Important things to remember</h3>
+  <ul>
+    <li>Append <strong>every</strong> tool result; never drop results or swap the history for a summary to save tokens. If results are huge, make the <strong>tool return less</strong>.</li>
+    <li>Text in a response says nothing about completion.</li>
+    <li>A cap fixes <strong>runaway</strong> loops, never <strong>premature exits</strong>.</li>
+    <li>Prefer model-driven tool choice, except where compliance must be guaranteed in code.</li>
+  </ul>
+
+  <h3 id="t1-1-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Add/raise an iteration cap" to fix an agent that stops early → caps only bound runaway loops → check <code>stop_reason</code> correctly.</li>
+      <li>"Stop when the content type is text" → text can accompany tool_use → use <code>stop_reason</code>.</li>
+      <li>"Detect phrases like 'task complete'" → ambiguous → <code>stop_reason</code>.</li>
+      <li>"Trim tool results from history / replace with summary to save tokens" → model loses what the tool returned (no server memory) → append results, shrink tool output instead.</li>
+      <li>"Force tool_choice to always call a tool" as a loop fix → doesn't address the broken completion check.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-1-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Exam guide v1.0 tests only <code>tool_use</code> and <code>end_turn</code>.</li>
+    <li>Current API (checked Oct 2026) also returns <code>pause_turn</code> (continue a long-running server-tool turn), <code>max_tokens</code>, <code>stop_sequence</code>, <code>refusal</code> (Claude declined; a normal HTTP 200, not an error) and <code>model_context_window_exceeded</code> (treat like max_tokens truncation).</li>
+    <li>Production rule: anything other than <code>end_turn</code> = "not finished — find out why", not automatically "tool_use".</li>
+    <li><strong>Exam answer:</strong> continue on tool_use, stop on end_turn.</li>
+  </ul>
+
+  <h3 id="t1-1-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Register two tools (calculator; stubbed web search) with JSON Schema <code>input_schema</code>, name and description.</li>
+    <li>Write a <code>while</code> loop calling <code>client.messages.create()</code> and checking <code>stop_reason</code> each time.</li>
+    <li>On <code>tool_use</code>: extract the block, run the function, append the assistant message and a user message with <code>tool_result</code>.</li>
+    <li>On <code>end_turn</code>: exit and return the final text.</li>
+    <li>Test a prompt needing sequential calls (search, then calculate) — expect ≥ 2 tool iterations before end_turn.</li>
+    <li>Add <code>MAX_ITERATIONS = 20</code> with a warning log; normal queries must finish well before it.</li>
+  </ol>
+
+  <h3 id="t1-1-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>The loop lives in your code; Claude only requests tools.</li>
+      <li><code>stop_reason</code> is the sole loop signal: tool_use → continue, end_turn → stop.</li>
+      <li>Always append tool results to the history.</li>
+      <li>Reject all three anti-patterns: phrase parsing, primary caps, text-type checks.</li>
+      <li>Model chooses tools — except for deterministic compliance logic, which is code-enforced.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-1-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>stop_reason</strong> → the only loop signal</li>
+      <li><strong>"tool_use"</strong> → run tools, append results, resend</li>
+      <li><strong>"end_turn"</strong> → return final answer</li>
+      <li><strong>Early exit bug</strong> → fix the stop_reason check, not a cap</li>
+      <li><strong>Cap</strong> → runaway safeguard only (e.g. 20, logged)</li>
+      <li><strong>Text + tool_use</strong> can coexist in one response</li>
+      <li><strong>No server memory</strong> → resend full history each call</li>
+      <li><strong>Compliance logic</strong> → code, not model choice</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-2">
+  <div class="tag">Domain 1 · Task 1.2</div>
+  <h2>1.2 — Multi-Agent Orchestration</h2>
+
+  <h3 id="t1-2-s1">Key points</h3>
+  <ul>
+    <li><strong>Multi-agent orchestration</strong>: several Claude agents cooperating on one complex task.</li>
+    <li>A <strong>coordinator</strong> receives the task and <strong>decomposes</strong> it; <strong>subagents</strong> each do one specialised job (e.g. web search, document analysis, synthesis, report generation).</li>
+    <li><strong>Hub-and-spoke</strong>: coordinator = hub, subagents = spokes. <strong>All communication routes through the coordinator</strong>; subagents <strong>never talk directly</strong> to each other — not even "for efficiency".</li>
+    <li>Why one hub: <strong>observability</strong> (log/monitor all messages in one place), <strong>consistent error handling</strong> (uniform recovery policy), <strong>controlled information flow</strong> (coordinator decides what context each subagent gets).</li>
+    <li><strong>Isolation principle</strong> (most misunderstood): a subagent does <strong>not</strong> inherit the coordinator's history, system prompt, other subagents' results or any shared memory. It starts with <strong>only what the coordinator writes into its prompt</strong>.</li>
+    <li>Subagents also have <strong>no memory between invocations</strong> — a second call knows nothing about the first.</li>
+    <li><strong>Four coordinator responsibilities:</strong> (1) dynamic subagent selection, (2) research scope partitioning, (3) iterative refinement loops, (4) centralised communication routing.</li>
+    <li><strong>Narrow decomposition failure</strong>: if the coordinator splits a broad topic too narrowly, unassigned subtopics are never researched. Subagents did their jobs; the <strong>root cause is the coordinator's decomposition</strong>.</li>
+    <li>Incomplete in <strong>scope</strong> (whole categories missing) → decomposition. Better queries, a stronger synthesis agent or more subagents won't fix it.</li>
+    <li>Diagnose by <strong>tracing failures to their origin</strong>: check the input the coordinator gave before blaming the subagent that produced the output.</li>
+  </ul>
+
+  <h3 id="t1-2-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Coordinator</td><td>The hub agent: decomposes, selects subagents, passes context, aggregates, handles errors, routes information.</td></tr>
+      <tr><td>Subagent</td><td>A specialised agent that receives instructions from the coordinator and returns results only to it.</td></tr>
+      <tr><td>Hub-and-spoke</td><td>Topology in which every message goes via the central coordinator.</td></tr>
+      <tr><td>Decomposition</td><td>The coordinator's split of a task into subtopics/subtasks.</td></tr>
+      <tr><td>Isolation</td><td>Subagents start fresh with only their prompt; no inherited history or shared state.</td></tr>
+      <tr><td>Dynamic subagent selection</td><td>Invoke only the subagents a query needs (a simple fact may need search only).</td></tr>
+      <tr><td>Scope partitioning</td><td>Give each subagent distinct subtopics or source types to avoid duplicate work.</td></tr>
+      <tr><td>Iterative refinement</td><td>Coordinator checks synthesis for gaps, re-delegates targeted queries, re-synthesises until coverage is enough.</td></tr>
+      <tr><td>Fork (subagent fork)</td><td>Current-product exception: a subagent that copies the coordinator's whole conversation at start.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-2-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Responsibility</th><th>What the coordinator does</th><th>Failure if skipped</th></tr></thead>
+    <tbody>
+      <tr><td>Dynamic selection</td><td>Analyse the query; call only the needed subagents</td><td>Every query runs the whole pipeline → wasted latency and API calls</td></tr>
+      <tr><td>Scope partitioning</td><td>Distinct subtopics/source types per subagent (e.g. papers vs news)</td><td>Duplicate searching</td></tr>
+      <tr><td>Iterative refinement</td><td>Evaluate output for gaps → targeted re-delegation → re-synthesise</td><td>One-shot dispatch leaves gaps</td></tr>
+      <tr><td>Central routing</td><td>All traffic via the hub</td><td>Lost observability, inconsistent errors, uncontrolled context</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Diagnosis rule:</strong> subagents executed well but whole areas missing → fix the coordinator's decomposition so it covers the full breadth.</p>
+
+  <h3 id="t1-2-s4">Practical example</h3>
+  <div class="ex">
+    <p>A university research office asks its multi-agent system for "drivers of student dropout". The coordinator splits it into <em>tuition cost</em> and <em>academic difficulty</em>. Each subagent does excellent work; the final report says nothing about mental health, housing or part-time work. Root cause: the decomposition. Fix: decompose across the full breadth (financial, academic, wellbeing, social, logistical …), then let the coordinator check coverage and re-delegate any gap.</p>
+    <p>If a staff member only asks "what is this year's enrolment figure?", the coordinator should call the search subagent alone.</p>
+  </div>
+
+  <h3 id="t1-2-s5">Important things to remember</h3>
+  <ul>
+    <li>Pass everything a subagent needs <strong>explicitly</strong> in its prompt — there is no shared store.</li>
+    <li>Search results flow subagent → coordinator → synthesis subagent, never sideways.</li>
+    <li>Exam tests <strong>one pattern</strong>: hub-and-spoke, and all four coordinator duties.</li>
+    <li>Exam guide sample (Q7): "AI in creative industries" decomposed into only visual-arts subtopics → music, writing, film missing → root cause is decomposition.</li>
+  </ul>
+
+  <h3 id="t1-2-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Blame the search or synthesis subagent for missing categories → they covered what they were assigned → fix the coordinator's decomposition.</li>
+      <li>Assume subagents share memory or see the coordinator's history → they start isolated → pass context in the prompt.</li>
+      <li>"Let subagents message each other directly for efficiency" → bypasses observability, error handling, information control → route via coordinator.</li>
+      <li>"Run every query through the full pipeline and cache unused results" → still adds latency/call overhead → select only needed subagents.</li>
+      <li>"Add more subagents" for scope gaps → they'd get equally narrow assignments.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-2-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>(Oct 2026) In Claude Code a subagent can spawn its own subagents, up to <strong>three layers</strong> below the main conversation; SDK docs also let a subagent message named agents via <strong>SendMessage</strong>. Strict hub-and-spoke is an exam simplification.</li>
+    <li>(Oct 2026) <strong>Fork</strong> exception: a fork copies the coordinator's system prompt, tools, model and history (including results it holds). On by default since <strong>Claude Code v2.1.302</strong> (Agent SDK too). It reuses the coordinator's <strong>prompt cache</strong>, so it's cheaper than a fresh subagent for same-context work. Its own tool calls stay inside it; only the final result returns.</li>
+    <li>Don't confuse with <code>fork_session</code> (1.3/1.7, branches a resumed session) or a skill's <code>context: fork</code> (3.2, runs in a subagent <em>without</em> history).</li>
+    <li><strong>Exam answer:</strong> custom subagents start fresh with only their prompt — apply the isolation rule.</li>
+  </ul>
+
+  <h3 id="t1-2-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Coordinator function: takes a topic, has a hub-role system prompt, returns a structured report.</li>
+    <li>Decompose any broad topic into ≥ 5 subtopics (renewable energy → solar, wind, geothermal, tidal, biomass, fusion).</li>
+    <li>Spawn web-search and document-analysis subagents, passing subtopic, research goal and prior context explicitly.</li>
+    <li>Aggregate and produce a coverage assessment (well covered / partial / missing).</li>
+    <li>Loop: re-delegate targeted queries for gaps until a coverage threshold or max iterations.</li>
+    <li>Verify the final report covers all six energy types (100% coverage).</li>
+  </ol>
+
+  <h3 id="t1-2-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Hub-and-spoke: every message through the coordinator.</li>
+      <li>Subagents are isolated — context must be passed explicitly.</li>
+      <li>Coordinator owns selection, partitioning, refinement and routing.</li>
+      <li>Missing scope → coordinator's decomposition is the root cause.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-2-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Subagent ↔ subagent</strong> → never direct (exam)</li>
+      <li><strong>Isolation</strong> → only the prompt; no history, no shared memory</li>
+      <li><strong>Scope gap</strong> → decomposition too narrow</li>
+      <li><strong>Simple fact query</strong> → one subagent only</li>
+      <li><strong>Hub benefits</strong> → observability, consistent errors, controlled flow</li>
+      <li><strong>Refinement loop</strong> → gaps → targeted re-delegation → re-synthesis</li>
+      <li><strong>Fork</strong> → current-product exception; exam uses isolation</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-3">
+  <div class="tag">Domain 1 · Task 1.3</div>
+  <h2>1.3 — Subagent Invocation and Context Passing</h2>
+
+  <h3 id="t1-3-s1">Key points</h3>
+  <ul>
+    <li><strong>Invocation</strong> = how a coordinator starts a subagent; <strong>context passing</strong> = how it hands over the information the subagent needs.</li>
+    <li>The <strong>Task tool</strong> is the Agent SDK mechanism for spawning subagents (renamed <strong>Agent</strong> in Claude Code v2.1.63; <code>Task</code> remains an alias).</li>
+    <li>The coordinator's <strong><code>allowedTools</code> must include "Task" (or "Agent")</strong> — a binary requirement. Without it, no subagent can be invoked, however well defined.</li>
+    <li>Each subagent is defined by an <strong>AgentDefinition</strong>: <strong>description</strong> (coordinator reads it to decide when to invoke), <strong>system prompt</strong> (its instructions), <strong>tool restrictions</strong> (tools scoped to its role). Definitions go under <code>options.agents</code>.</li>
+    <li><strong>Three context-passing rules</strong>: (1) include <strong>complete findings</strong> from prior agents; (2) use <strong>structured data separating content from metadata</strong> (source URL, document name, page number); (3) specify <strong>goals and quality criteria, not step-by-step procedures</strong>.</li>
+    <li>Only a subagent's <strong>final message</strong> returns to the coordinator — its tool calls/results stay inside. So the subagent's prompt must <strong>name the fields to return</strong>, or metadata may vanish into prose.</li>
+    <li><strong>Parallel spawning</strong>: for independent subtasks emit <strong>multiple Task calls in a single coordinator response</strong>. Sequential spawning (one per turn) adds latency for no benefit.</li>
+    <li><strong>fork_session</strong> creates independent branches from a shared baseline; <strong>--resume</strong> continues a specific session. Fork for divergent approaches; resume to continue the same line.</li>
+  </ul>
+
+  <h3 id="t1-3-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Task tool (Agent)</td><td>The tool a coordinator calls to spawn a subagent.</td></tr>
+      <tr><td><code>allowedTools</code></td><td>List of tool names in an agent's options; must contain Task/Agent for a coordinator.</td></tr>
+      <tr><td>AgentDefinition</td><td>Subagent config: description, system prompt, restricted tools.</td></tr>
+      <tr><td>Content vs metadata</td><td>Content = the claim/analysis; metadata = where it came from (URL, doc name, page, confidence, retrieved_by).</td></tr>
+      <tr><td>Parallel spawning</td><td>Several Task calls in one response so independent subagents run simultaneously.</td></tr>
+      <tr><td>fork_session</td><td>Session option (<code>forkSession</code> in TS; CLI <code>--fork-session</code>) that branches rather than appends.</td></tr>
+      <tr><td><code>--resume</code></td><td>CLI flag (SDK <code>resume</code> option) to continue a named/ID'd session.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-3-s3">How it works</h3>
+  <ol>
+    <li>Coordinator options: <code>allowedTools</code> includes Agent/Task + any tools it uses itself; subagents defined in <code>options.agents</code>.</li>
+    <li>Each subagent prompt states the goal, quality criteria and the exact <strong>return fields</strong> (e.g. claim + source_url + title; claim + document_name + page_number).</li>
+    <li>Independent research subagents are spawned <strong>together in one response</strong>.</li>
+    <li>Coordinator passes the <strong>complete structured findings, metadata intact</strong>, to the synthesis subagent.</li>
+    <li>Synthesis can then cite every claim.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Need</th><th>Use</th></tr></thead>
+    <tbody>
+      <tr><td>Independent subtasks</td><td>Parallel Task calls in one response</td></tr>
+      <tr><td>Subtask depends on another's output</td><td>Sequential (wait, then pass results)</td></tr>
+      <tr><td>Compare two approaches from shared analysis</td><td>fork_session</td></tr>
+      <tr><td>Continue same investigation</td><td>--resume</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-3-s4">Practical example</h3>
+  <div class="ex">
+    <p>A market-intelligence system on electric bikes: search and document subagents return well-sourced results, but the coordinator forwards only the claim text to synthesis. The report is polished but uncited. Rewriting the synthesis prompt can't help — it never received the sources. Fix: forward a structured list.</p>
+<pre><code>{ "findings": [
+  { "claim": "E-bike sales in region X grew strongly in 2025",
+    "source_url": "example.org/report",
+    "document_name": "Regional Mobility Review",
+    "page_number": 7,
+    "confidence": "medium",
+    "retrieved_by": "doc_analysis_agent" } ] }</code></pre>
+  </div>
+
+  <h3 id="t1-3-s5">Important things to remember</h3>
+  <ul>
+    <li>Coordinator can only forward metadata it <strong>received</strong> — request it in the subagent's return format.</li>
+    <li>Signal words for parallel: "in a single response", "simultaneously".</li>
+    <li>Goal-based prompts let a subagent adapt (e.g. try other sites if one is empty); fixed procedures break on unexpected input.</li>
+    <li>Answer "Task tool" in the exam even though code now shows Agent.</li>
+  </ul>
+
+  <h3 id="t1-3-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>Unsourced synthesis claims → "fix the synthesis prompt" or "give synthesis web access" → wrong; coordinator stripped metadata → pass structured content + metadata.</li>
+      <li>Assume subagents see the coordinator's history/other outputs → isolated → include everything explicitly.</li>
+      <li>Spawn independent subagents one per turn → needless latency → multiple Task calls in one response.</li>
+      <li>Script the subagent step by step so it "can't deviate" → brittle → state goal + quality criteria.</li>
+      <li>Subagents defined but never invoked → Task/Agent missing from coordinator's allowedTools.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-3-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Task renamed <strong>Agent</strong> in Claude Code v2.1.63; SDK emits "Agent" in tool_use blocks; "Task" still an alias.</li>
+    <li>SDK docs (Oct 2026) treat <code>allowedTools</code> as an <strong>auto-approve list</strong>: omitting Agent doesn't remove the tool, but every spawn goes to the permission callback — which denies it in an unattended run. Same exam outcome, different mechanism.</li>
+    <li>Subagent <strong>fork</strong> (on by default since v2.1.302) copies the coordinator's conversation — the one isolation exception; not the same as fork_session.</li>
+    <li>In the SDK, fork is a <strong>modifier on resume</strong>: <code>ClaudeAgentOptions(resume=session_id, fork_session=True)</code>. Without fork_session the call appends to the original. CLI: <code>--fork-session</code> only works with <code>--resume</code> or <code>--continue</code>. Distinction = <strong>append vs branch</strong>.</li>
+    <li><strong>Exam answer:</strong> resume continues, fork branches; Task must be in allowedTools.</li>
+  </ul>
+
+  <h3 id="t1-3-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Coordinator <code>query()</code> with allowedTools containing Agent (or Task) and subagents in <code>options.agents</code>.</li>
+    <li>Two AgentDefinitions: web search (search tools only; returns URLs + titles) and doc analysis (file-reading tools only; returns page refs).</li>
+    <li>Define a Finding schema with content fields (claim, analysis) and metadata (source_url, document_name, page_number, confidence, retrieved_by).</li>
+    <li>Pass the full findings array, nothing stripped, to synthesis.</li>
+    <li>Verify every claim in the report carries URL and page number.</li>
+    <li>Refactor to spawn both research subagents in parallel in one response; wait for both before synthesis.</li>
+  </ol>
+
+  <h3 id="t1-3-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>No Task/Agent in allowedTools → no subagents.</li>
+      <li>Pass complete, structured findings with metadata.</li>
+      <li>Prompts state goals and return fields, not procedures.</li>
+      <li>Independent subagents → parallel in one response.</li>
+      <li>Resume continues; fork branches.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-3-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>allowedTools</strong> → must include "Task"/"Agent"</li>
+      <li><strong>AgentDefinition</strong> → description + system prompt + tool restrictions</li>
+      <li><strong>Uncited report</strong> → coordinator dropped metadata</li>
+      <li><strong>Only final message</strong> returns from a subagent</li>
+      <li><strong>Parallel</strong> → many Task calls, one response</li>
+      <li><strong>fork_session</strong> → divergent branches; <strong>--resume</strong> → continue</li>
+      <li><strong>Task → Agent</strong> rename at v2.1.63 (exam says Task)</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-4">
+  <div class="tag">Domain 1 · Task 1.4</div>
+  <h2>1.4 — Workflow Enforcement and Handoff</h2>
+
+  <h3 id="t1-4-s1">Key points</h3>
+  <ul>
+    <li><strong>Prompt-based guidance</strong> sets step order with an instruction in the system prompt. <strong>Programmatic enforcement</strong> sets it in code: hooks, <strong>prerequisite gates</strong>, code-level checks blocking downstream tools until prerequisites complete.</li>
+    <li>Prompts work most of the time (roughly 90–95%) but are <strong>probabilistic</strong> — the model may skip, reorder or loosely read steps. Stronger wording and few-shot examples raise accuracy but never <strong>guarantee</strong> it.</li>
+    <li>A gate is code → <strong>deterministic</strong>: whatever the model decides, wrong order is blocked.</li>
+    <li><strong>Decision rule:</strong> if a single failure could cause <strong>financial loss, a security breach or a compliance violation</strong> → programmatic enforcement. Formatting, style, output order → prompt guidance is fine.</li>
+    <li>Gate mechanics: before <code>process_refund</code> runs, check that <code>get_customer</code> returned a verified ID this session; if not, return an error telling the model to verify first. Even a direct call is blocked.</li>
+    <li>Gate fixes an 8% skip rate to <strong>0%</strong> without touching the prompt.</li>
+    <li><strong>Multi-concern requests</strong>: decompose into items → investigate in <strong>parallel using shared context</strong> (e.g. the customer's account) → one <strong>unified</strong> response. Not sequential separate conversations; never drop later items.</li>
+    <li><strong>Structured human handoff</strong>: the human agent <strong>cannot see the transcript</strong>; the summary must be self-contained with five fields: <strong>customer ID, conversation summary, root cause analysis, refund amount (if applicable, exact figure), recommended action</strong>.</li>
+  </ul>
+
+  <h3 id="t1-4-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Prompt-based guidance</td><td>An instruction asking the model to follow an order; probabilistic.</td></tr>
+      <tr><td>Programmatic enforcement</td><td>Code that makes the wrong order impossible; deterministic.</td></tr>
+      <tr><td>Prerequisite gate</td><td>Check that blocks a tool until a prior condition (e.g. verified ID) is met.</td></tr>
+      <tr><td>Downstream tool</td><td>A tool that should run only after earlier steps.</td></tr>
+      <tr><td>Routing classifier</td><td>Picks which agent handles a request — doesn't control steps inside that agent.</td></tr>
+      <tr><td>SubagentStart / SubagentStop</td><td>Lifecycle hook events when a subagent is spawned / finishes (background, not examined).</td></tr>
+      <tr><td><code>additionalContext</code></td><td>Hook JSON field injecting text into the subagent's context.</td></tr>
+      <tr><td>Handoff summary</td><td>Self-contained escalation record for a human agent.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-4-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Operation type</th><th>Examples</th><th>Mechanism</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Financial</td><td>refunds, transfers, payments</td><td>Programmatic</td><td>One error = money lost</td></tr>
+      <tr><td>Security</td><td>identity verification, access control</td><td>Programmatic</td><td>One bypass = breach</td></tr>
+      <tr><td>Compliance</td><td>AML checks, regulations</td><td>Programmatic</td><td>One miss = legal penalty</td></tr>
+      <tr><td>Low stakes</td><td>formatting, style, ordering</td><td>Prompt</td><td>Inconsistency isn't a business risk</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Subagent lifecycle hooks (background reading, not exam content):</strong></p>
+  <table>
+    <thead><tr><th></th><th>SubagentStart</th><th>SubagentStop</th></tr></thead>
+    <tbody>
+      <tr><td>Fires</td><td>When coordinator spawns via Task/Agent</td><td>When subagent finishes and returns</td></tr>
+      <tr><td>Receives</td><td>Subagent type and id</td><td>Subagent id and final message</td></tr>
+      <tr><td>Can block?</td><td>No</td><td>Yes — exit code 2 or <code>"decision": "block"</code> + reason keeps it working</td></tr>
+      <tr><td>Add context?</td><td>Yes — <code>additionalContext</code> before first prompt</td><td>Yes — as feedback while keeping it running</td></tr>
+      <tr><td>Rewrite result?</td><td>No</td><td>No</td></tr>
+      <tr><td>Enforce instead with</td><td>PreToolUse on Agent tool (deny/rewrite the spawn)</td><td>PostToolUse on Agent tool (<code>updatedToolOutput</code>)</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>Configure in <code>settings.json</code> or a subagent's <strong>frontmatter</strong>; frontmatter hooks are scoped to that subagent only (per-subagent policy). <strong>Stop</strong> hooks in frontmatter auto-convert to <strong>SubagentStop</strong>.</li>
+  </ul>
+
+  <h3 id="t1-4-s4">Practical example</h3>
+  <div class="ex">
+    <p>An insurer's claims agent has <code>verify_policyholder</code> and <code>pay_claim</code>. Logs show 6% of payouts happened before verification despite a clear prompt rule. Fix: a session flag set when verification succeeds; <code>pay_claim</code>'s handler checks it and, if absent, returns "Policyholder not verified — call verify_policyholder first." Payouts without verification drop to zero.</p>
+    <p>When the agent can't resolve a disputed payout, it escalates with: policyholder ID; what was asked and tried; suspected cause (duplicate claim number); amount in dispute ($1,240.00); recommended action (approve after manual duplicate check).</p>
+  </div>
+
+  <h3 id="t1-4-s5">Important things to remember</h3>
+  <ul>
+    <li>Money/security/compliance in the scenario → answer is always programmatic.</li>
+    <li>Compliance failures happen <em>inside</em> the agent's execution sequence, not at routing.</li>
+    <li>Incomplete handoff forces the customer to repeat everything.</li>
+    <li>Exam guide scopes SDK hooks to PostToolUse and tool-call interception; lifecycle events are extra.</li>
+  </ul>
+
+  <h3 id="t1-4-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Strengthen the system prompt" / "add few-shot examples" for a refund-order failure → still probabilistic → prerequisite gate.</li>
+      <li>"Add a routing classifier" for a per-agent compliance gap → routing isn't where it fails → gate on the downstream tool.</li>
+      <li>Handle multi-concern requests one by one across replies → slow, items lost → decompose, parallel investigation, unified answer.</li>
+      <li>Handoff lacking customer ID or recommended action → human has no transcript → include all five fields.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-4-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Subagent lifecycle details verified against the hooks reference (Sept 2026) and are beyond the exam guide. Exam focus: prompt vs programmatic, gates, handoff.</li>
+  </ul>
+
+  <h3 id="t1-4-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Three tools with JSON Schema: <code>get_customer</code> (name/email → ID + verification), <code>lookup_order</code> (order ID), <code>process_refund</code> (customer ID + amount).</li>
+    <li>Session-level tracker; <code>process_refund</code> returns an error unless verification recorded.</li>
+    <li>Prompt the agent to skip verification → gate blocks → agent calls get_customer → retry succeeds.</li>
+    <li>Handoff function producing all five fields, none empty or placeholder.</li>
+    <li>Test with return + billing dispute + account update: all three concerns identified, investigated and in the handoff.</li>
+  </ol>
+
+  <h3 id="t1-4-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Prompts = probabilistic; code = deterministic.</li>
+      <li>One costly failure → programmatic enforcement.</li>
+      <li>Gates block downstream tools until prerequisites are met.</li>
+      <li>Multi-concern: decompose, parallel, unify.</li>
+      <li>Handoff: five fields, self-contained.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-4-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>8% skipped verification</strong> → prerequisite gate</li>
+      <li><strong>Few-shot / stronger prompt</strong> → wrong for high stakes</li>
+      <li><strong>Formatting</strong> → prompt is fine</li>
+      <li><strong>Routing classifier</strong> → wrong layer for compliance</li>
+      <li><strong>Handoff</strong> → ID, summary, root cause, amount, recommended action</li>
+      <li><strong>SubagentStart</strong> → can't block; <strong>SubagentStop</strong> → exit 2 blocks</li>
+      <li><strong>Frontmatter Stop hook</strong> → becomes SubagentStop</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-5">
+  <div class="tag">Domain 1 · Task 1.5</div>
+  <h2>1.5 — Agent SDK Hooks</h2>
+
+  <h3 id="t1-5-s1">Key points</h3>
+  <ul>
+    <li>A <strong>hook</strong> is code intercepting a <strong>tool call</strong> (model's request) or a <strong>tool result</strong> (tool's output). It's deterministic inside a probabilistic system; it implements 1.4's programmatic enforcement.</li>
+    <li><strong>PreToolUse</strong> (tool-call interception) runs <strong>before</strong> the tool: can <strong>block, modify or redirect</strong> the call. A blocked tool never runs → nothing to undo.</li>
+    <li><strong>PostToolUse</strong> runs <strong>after</strong> the tool, <strong>before the model sees the result</strong>: can <strong>transform/normalise</strong> it. It cannot prevent the action — the side effect already happened.</li>
+    <li>PreToolUse returns a <code>permissionDecision</code>: <code>allow</code>, <code>deny</code>, <code>ask</code> or <code>defer</code>; <code>deny</code> stops the call (with <code>permissionDecisionReason</code>); optional <code>updatedInput</code> rewrites arguments.</li>
+    <li>PostToolUse can return <code>updatedToolOutput</code> (inside <code>hookSpecificOutput</code>) to replace what the model sees — built-in and MCP tools. Older <code>updatedMCPToolOutput</code> was MCP-only; prefer the new one.</li>
+    <li><strong>Normalisation</strong>: mixed formats (Unix timestamps, ISO 8601, DD/MM/YYYY; numeric, string, single-letter statuses) cause inconsistent model readings. A PostToolUse hook converts dates to ISO 8601, codes to readable strings, currency to consistent decimal + currency code.</li>
+    <li><strong>Policy examples</strong> (PreToolUse): refund > $500 → block and redirect to human escalation; <code>transfer_funds</code> blocked until AML check passes; discount > 20% → paused into manager approval queue.</li>
+    <li><strong>Decision framework:</strong> must hold 100% of the time → hook (deterministic). Preferred, occasional deviation OK → prompt (probabilistic). Ask whether <em>one</em> failure justifies a guarantee.</li>
+  </ul>
+
+  <h3 id="t1-5-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>PreToolUse</td><td>Hook before execution; policy enforcement, blocking, argument rewriting.</td></tr>
+      <tr><td>PostToolUse</td><td>Hook after execution, before model; result transformation/normalisation.</td></tr>
+      <tr><td><code>permissionDecision</code></td><td>PreToolUse verdict: allow / deny / ask / defer.</td></tr>
+      <tr><td><code>updatedInput</code></td><td>PreToolUse field replacing the tool's arguments.</td></tr>
+      <tr><td><code>updatedToolOutput</code></td><td>PostToolUse field replacing the result the model sees.</td></tr>
+      <tr><td>Normalisation</td><td>Converting heterogeneous data into one consistent format.</td></tr>
+      <tr><td>PreCompact / PostCompact</td><td>Claude Code hooks before/after context compaction.</td></tr>
+      <tr><td>Matcher</td><td>Filter deciding which tools/events a hook sees (e.g. <code>manual</code>, <code>auto</code> for PreCompact).</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-5-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Need</th><th>Hook</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Stop an action that breaks a rule</td><td>PreToolUse</td><td>Runs before the side effect</td></tr>
+      <tr><td>Rewrite outgoing arguments</td><td>PreToolUse (<code>updatedInput</code>)</td><td>Sees the call, not the result</td></tr>
+      <tr><td>Clean/convert results</td><td>PostToolUse (<code>updatedToolOutput</code>)</td><td>Sees the result before the model</td></tr>
+      <tr><td>Flag/audit after the fact</td><td>PostToolUse</td><td>Observes only — can't undo</td></tr>
+      <tr><td>Style/format preference</td><td>Prompt</td><td>Hook = unnecessary overhead</td></tr>
+    </tbody>
+  </table>
+  <p>Prerequisite pattern: a <strong>PostToolUse hook on <code>aml_check</code></strong> records a pass in session state; a <strong>PreToolUse hook on <code>transfer_funds</code></strong> denies until that state exists.</p>
+
+  <h3 id="t1-5-s4">Practical example</h3>
+  <div class="ex">
+<pre><code>async def guard_payout(input, tool_use_id, ctx):
+    if input["tool_name"] == "issue_payout" and input["tool_input"]["amount"] &gt; 500:
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "Over $500: escalate to staff."}}
+    return {}
+
+async def normalise(input, tool_use_id, ctx):
+    data = to_iso_dates_and_text_status(input["tool_response"])
+    return {"hookSpecificOutput": {
+        "hookEventName": "PostToolUse",
+        "updatedToolOutput": data}}</code></pre>
+    <p>A $720 payout is denied before the handler runs; every tool's dates reach the model as ISO 8601 and statuses as words ("pending", not "P").</p>
+  </div>
+
+  <h3 id="t1-5-s5">Important things to remember</h3>
+  <ul>
+    <li>A PostToolUse "block" stops the loop but the refund is already paid.</li>
+    <li>Normalisation in PostToolUse removes misreads like DD/MM swaps or "P" read as "processed".</li>
+    <li>Prompt example: AML prompt ≈ 95% compliance → the 5% is a regulatory violation → hook gives 100%.</li>
+    <li>Pre events inspect and can block; Post events only observe/transform what already happened.</li>
+  </ul>
+
+  <h3 id="t1-5-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Use PostToolUse to block a policy-violating action" → it already ran → PreToolUse.</li>
+      <li>"Better prompt instructions" for 100% compliance → probabilistic → hook.</li>
+      <li>"Let the model normalise mixed formats" → inconsistent → PostToolUse normalisation.</li>
+      <li>"Use PreToolUse to clean returned data" → it only sees the outgoing call → PostToolUse.</li>
+      <li>"PostToolUse flagging of transfers that skipped AML" → detection after violation → PreToolUse block.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-5-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>Exam guide limits 1.5 to <strong>PreToolUse and PostToolUse</strong>.</li>
+    <li>Beyond the guide (hooks reference, Sept 2026): <strong>PreCompact</strong> fires before compaction — matcher <code>manual</code> (user ran <code>/compact</code>) or <code>auto</code> (auto-compact window reached). Receives transcript path, trigger and custom /compact instructions → can archive the transcript. Exit code 2 or <code>"decision": "block"</code> blocks compaction. <strong>PostCompact</strong> fires afterwards with the summary. Lesson notes practice questions touch PreCompact.</li>
+  </ul>
+
+  <h3 id="t1-5-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Three MCP tools with different formats (epoch + numeric codes; ISO + English; DD/MM/YYYY + single letters).</li>
+    <li>PostToolUse HookCallback reads <code>tool_response</code>, normalises, returns <code>updatedToolOutput</code> in <code>hookSpecificOutput</code>.</li>
+    <li>Query needing all three tools → all results ISO 8601 and English statuses.</li>
+    <li>PreToolUse on <code>process_refund</code>: amount &gt; $500 → <code>deny</code> + reason; handler never runs.</li>
+    <li>PreToolUse on <code>transfer_funds</code> denies until a PostToolUse on <code>aml_check</code> records a pass.</li>
+    <li>Test both: blocked handlers don't execute; model gets the reason; once prerequisites are met, the calls succeed.</li>
+  </ol>
+
+  <h3 id="t1-5-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Pre = enforce before; Post = transform after.</li>
+      <li>Only PreToolUse can prevent a side effect.</li>
+      <li>Normalise heterogeneous tool data in PostToolUse.</li>
+      <li>100% requirement → hook; preference → prompt.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-5-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>PreToolUse</strong> → block / modify / redirect</li>
+      <li><strong>PostToolUse</strong> → normalise results; can't undo</li>
+      <li><strong>deny + permissionDecisionReason</strong> → model told why</li>
+      <li><strong>updatedInput</strong> (Pre) vs <strong>updatedToolOutput</strong> (Post)</li>
+      <li><strong>&gt; $500 refund</strong> → Pre block → human escalation</li>
+      <li><strong>AML before transfer</strong> → Pre gate on transfer_funds</li>
+      <li><strong>&gt; 20% discount</strong> → manager approval queue</li>
+      <li><strong>PreCompact</strong> → archive transcript; exit 2 blocks</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-6">
+  <div class="tag">Domain 1 · Task 1.6</div>
+  <h2>1.6 — Task Decomposition Strategies</h2>
+
+  <h3 id="t1-6-s1">Key points</h3>
+  <ul>
+    <li><strong>Fixed sequential pipeline (prompt chaining)</strong>: predetermined steps, each consuming the previous output; path never changes with intermediate results.</li>
+    <li>Fixed pipeline strengths: <strong>consistent/reliable</strong>, <strong>easy to debug</strong> (know which step produced what), <strong>easy to monitor</strong> (log each step). Weakness: <strong>can't adapt</strong> to unexpected findings.</li>
+    <li>Suits predictable, structured work: code review, document processing, data extraction, compliance checks.</li>
+    <li><strong>Dynamic adaptive decomposition</strong>: start from a high-level goal, investigate, plan from findings, re-plan as new info emerges.</li>
+    <li>Suits open-ended work with unknown scope: legacy exploration, security audits, research, debugging unfamiliar code. More thorough there, but <strong>less predictable</strong> (time/resources vary) and <strong>harder to debug</strong>.</li>
+    <li>Choose by <strong>task characteristics</strong>, not by what sounds sophisticated.</li>
+    <li><strong>Attention dilution</strong>: too many items in one pass → inconsistent depth; early items get most attention, later ones skimmed.</li>
+    <li>Symptoms: detailed early feedback, shallow later; same pattern flagged in one item but approved in another; obvious bugs missed while trivial style points caught.</li>
+    <li>Fix is <strong>structural</strong>: <strong>multi-pass</strong> = per-item local passes + one <strong>cross-item integration pass</strong> (data flow, API consistency, pattern consistency, cross-file dependencies). Not a bigger model, bigger context or longer prompt.</li>
+  </ul>
+
+  <h3 id="t1-6-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Prompt chaining</td><td>Fixed ordered steps; output of one feeds the next.</td></tr>
+      <tr><td>Dynamic adaptive decomposition</td><td>Subtasks generated from what each step discovers.</td></tr>
+      <tr><td>Attention dilution</td><td>Quality drop and inconsistency when one pass covers too many items.</td></tr>
+      <tr><td>Local (per-item) pass</td><td>Analysis of one file/document with the model's full attention.</td></tr>
+      <tr><td>Integration pass</td><td>Separate pass over per-item results checking cross-cutting concerns.</td></tr>
+      <tr><td>Batching</td><td>Grouping items; reduces dilution per batch but misses cross-batch issues without integration.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-6-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Task</th><th>Pattern</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Known steps, structured input</td><td>Fixed pipeline</td><td>Consistency beats adaptability</td></tr>
+      <tr><td>Open-ended, unknown scope</td><td>Dynamic</td><td>Must adapt to an undefined problem</td></tr>
+      <tr><td>Multi-file code review</td><td>Fixed pipeline</td><td>Per-file + cross-file steps are predictable</td></tr>
+      <tr><td>Legacy codebase exploration</td><td>Dynamic</td><td>Dependencies emerge during work</td></tr>
+      <tr><td>Document field extraction</td><td>Fixed pipeline</td><td>Fields and format predetermined</td></tr>
+      <tr><td>Debugging unfamiliar system</td><td>Dynamic</td><td>Root cause unknown</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Dynamic loop (legacy tests):</strong> map structure → identify high-impact areas (most used, most bugs, untested critical paths) → prioritised plan → start → discover dependency → reprioritise → keep adapting.</p>
+  <p><strong>Code review chain:</strong> per-file local pass (style, bugs, complexity) → cross-file integration pass → compile report.</p>
+
+  <h3 id="t1-6-s4">Practical example</h3>
+  <div class="ex">
+    <p>A payments team's agent reviews a 22-file pull request in one prompt. Files 1–6 get line-level comments; files 15–22 get one-liners; an unescaped SQL string in file 19 slips through; a missing null check is flagged in file 4 but ignored in file 17. Fix: 22 per-file passes plus one integration pass — the file-19 pass catches the injection, and integration notices the inconsistent null-check judgement.</p>
+    <p>Separately, the same team asks the agent to add tests to an undocumented ledger module: it maps the code, finds the ledger depends on an untested currency module, and reprioritises — dynamic decomposition.</p>
+  </div>
+
+  <h3 id="t1-6-s5">Important things to remember</h3>
+  <ul>
+    <li>Attention dilution is an <strong>architecture</strong> problem, not a model-capability problem.</li>
+    <li>Batching without an integration pass still misses cross-batch issues.</li>
+    <li>Exam sample: 14 files — 1–5 detailed, 6–9 moderate, 10–14 superficial (missed null pointers, SQL injection); forEach flagged in file 3 but not 11 → 14 per-file passes + 1 integration pass.</li>
+  </ul>
+
+  <h3 id="t1-6-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Bigger model / larger context window / stronger prompt" for dilution → still one pass → per-item passes + integration.</li>
+      <li>"Batch 5 files at a time" → misses cross-batch issues → add integration pass.</li>
+      <li>Dynamic decomposition for a known-step task → unpredictable, hard to debug → fixed pipeline.</li>
+      <li>Fixed pipeline for open-ended investigation → can't adapt → dynamic.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-6-s7">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Review agent reading a directory of ≥ 10 TS/JS files.</li>
+    <li>Single-pass baseline; record the degrading depth.</li>
+    <li>Per-file passes with structured output (bug count, severity, line references) — uniform depth.</li>
+    <li>Cross-file integration pass on per-file summaries (data flow, API and pattern consistency).</li>
+    <li>Compare: more issues, even per-file counts, cross-file issues only found by integration.</li>
+    <li>Log contradictions from the single pass (same pattern judged differently) — multi-pass treats it consistently.</li>
+  </ol>
+
+  <h3 id="t1-6-s8">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Known steps → prompt chaining; unknown scope → dynamic decomposition.</li>
+      <li>Too many items per pass → attention dilution.</li>
+      <li>Fix structurally: per-item + integration pass.</li>
+      <li>Match pattern to task, not to sophistication.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-6-s9">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>Prompt chaining</strong> → consistent, debuggable, rigid</li>
+      <li><strong>Dynamic</strong> → adaptive, less predictable</li>
+      <li><strong>Later files shallow</strong> → attention dilution</li>
+      <li><strong>Same code judged differently</strong> → dilution artefact</li>
+      <li><strong>Fix</strong> → N local passes + 1 integration pass</li>
+      <li><strong>Bigger context</strong> → not a fix</li>
+      <li><strong>Batches</strong> → still need integration</li>
+    </ul>
+  </div>
+</section><section class="chapter" id="t1-7">
+  <div class="tag">Domain 1 · Task 1.7</div>
+  <h2>1.7 — Session State and Resumption</h2>
+
+  <h3 id="t1-7-s1">Key points</h3>
+  <ul>
+    <li>A <strong>session</strong> is a returnable conversation; its history holds reasoning and every tool result. Long tasks (debugging, big reviews, multi-day research) accumulate lots of state.</li>
+    <li>A tool result is <strong>stale</strong> when the thing it describes has changed since it was read.</li>
+    <li><strong>Three options:</strong> <code>--resume &lt;session-name&gt;</code> (continue), <code>fork_session</code> (branch for divergent exploration), <strong>fresh start + summary injection</strong> (clean slate with curated findings).</li>
+    <li><strong>Resume</strong> restores the entire history, tool results included. Use when context is mostly valid. If a few files changed but most context holds, resume and <strong>tell the agent which files changed</strong>.</li>
+    <li><strong>Fork</strong>: independent branches from a shared baseline; neither sees the other's results. Use after initial analysis to compare alternatives. Not for continuing one line of work; not a fix for stale data (branches inherit it).</li>
+    <li><strong>Fresh start + summary</strong>: new session seeded with a structured summary — no stale results. Use when results are stale (files, APIs, dependencies changed) or a long session's context is <strong>degraded/cluttered</strong>.</li>
+    <li><strong>Stale context problem</strong> (central concept): resuming after changes makes the model reason from old cached tool results alongside new ones → <strong>contradictory advice</strong>, recommending already-made fixes, citing code that no longer exists.</li>
+    <li>"Resume and re-read the changed files" is better than nothing but old results remain and can still influence tangential decisions. Best: fresh session + structured summary + <strong>targeted re-analysis</strong> of changed files only.</li>
+    <li>Don't re-explore everything (50 files because 3 changed) — wasteful.</li>
+  </ul>
+
+  <h3 id="t1-7-s2">Definitions &amp; explanations</h3>
+  <table class="defs">
+    <thead><tr><th>Term</th><th>Simple explanation</th></tr></thead>
+    <tbody>
+      <tr><td>Session</td><td>A conversation with an agent you can return to.</td></tr>
+      <tr><td>Stale tool result</td><td>Recorded output that no longer matches the current file/API.</td></tr>
+      <tr><td><code>--resume</code></td><td>Continue an existing session by ID/name (or pick from a list); never creates one.</td></tr>
+      <tr><td><code>--name</code>/<code>-n</code>, <code>/rename</code></td><td>Name a CLI session at start / mid-session.</td></tr>
+      <tr><td><code>-c</code>/<code>--continue</code></td><td>Resume the most recent conversation in the current directory.</td></tr>
+      <tr><td><code>fork_session</code></td><td>Start a new branch from a copy of a session's history.</td></tr>
+      <tr><td>Summary injection</td><td>Putting a curated, structured summary of prior findings into a new session's initial context.</td></tr>
+      <tr><td>Targeted re-analysis</td><td>Re-examining only the changed files; summary covers the rest.</td></tr>
+    </tbody>
+  </table>
+
+  <h3 id="t1-7-s3">How it works</h3>
+  <table>
+    <thead><tr><th>Scenario</th><th>Choose</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Continue from yesterday, nothing changed</td><td>--resume</td><td>Context valid; full history useful</td></tr>
+      <tr><td>Compare two refactoring approaches</td><td>fork_session</td><td>Divergence from shared baseline</td></tr>
+      <tr><td>Core files most analysis relied on were modified</td><td>Fresh start + summary</td><td>Stale results cause contradictions</td></tr>
+      <tr><td>Long session, cluttered history</td><td>Fresh start + summary</td><td>Clean baseline</td></tr>
+      <tr><td>Testing strategy vs documentation strategy</td><td>fork_session</td><td>Two independent approaches</td></tr>
+      <tr><td>After dependency updates</td><td>Fresh start + summary</td><td>Many files may have changed indirectly</td></tr>
+      <tr><td>Minor change, context mostly valid</td><td>--resume + name the changed files</td><td>Cheaper than rebuilding</td></tr>
+    </tbody>
+  </table>
+  <p><strong>Targeted re-analysis steps:</strong> start fresh → inject summary (prior findings + which files changed) → re-read only changed files → merge new analysis with preserved summary.</p>
+
+  <h3 id="t1-7-s4">Practical example</h3>
+  <div class="ex">
+    <p>A developer reviewed a 40-file inventory service and found issues concentrated in <code>stock.py</code>, <code>pricing.py</code> and <code>sync.py</code>. Overnight they fixed all three. Resuming leads the agent to suggest fixes already applied. Better: new session with "Previous review found four issues, now fixed in stock.py, pricing.py and sync.py. Re-check only these for correctness and regressions; other findings still stand: …". The agent reads 3 files, not 40, and gives consistent advice.</p>
+  </div>
+
+  <h3 id="t1-7-s5">Important things to remember</h3>
+  <ul>
+    <li>Resume = full history including old tool output.</li>
+    <li>Fork inherits whatever's in the session — stale included.</li>
+    <li>A good summary captures conclusions (files, issues, severity, recommendations), not raw tool output.</li>
+    <li>Fresh start + summary beats resume-with-stale-context for reliability, and beats full re-exploration for speed.</li>
+  </ul>
+
+  <h3 id="t1-7-s6">Common mistakes &amp; exam traps</h3>
+  <div class="trap">
+    <ul>
+      <li>"Resume and ask it to re-read the changed files" when core files changed → stale results linger → fresh start + summary + targeted re-analysis.</li>
+      <li>"Re-analyse all 50 files" → wasteful → only the changed ones.</li>
+      <li>"fork_session to handle stale context" → fork inherits stale data → fresh start.</li>
+      <li>"fork_session to continue the same investigation" → splits work across sessions → --resume.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-7-s7">Current state vs exam guide</h3>
+  <ul>
+    <li>(Oct 2026) <code>--resume</code> accepts ID or name or shows an interactive list; it never creates sessions. Name with <code>--name</code>/<code>-n</code> or <code>/rename</code>; <code>-c</code>/<code>--continue</code> resumes the latest in the current directory.</li>
+    <li>In the SDK, <code>fork_session: true</code> is set <strong>alongside</strong> <code>resume</code> (resume picks the session; fork copies instead of appending). CLI pairs <code>--fork-session</code> with <code>--resume</code>.</li>
+    <li><strong>Exam answer:</strong> resume = continue, fork = branch, fresh+summary = stale data.</li>
+  </ul>
+
+  <h3 id="t1-7-s8">Build exercise (hands-on)</h3>
+  <ol>
+    <li>Start a Claude Code session named with <code>--name</code>; analyse a 10-file codebase.</li>
+    <li>Write a structured summary (file, issues, severity, recommendations) — concise, no raw tool output.</li>
+    <li>Modify 3 files substantively to fix issues.</li>
+    <li><code>--resume</code> the session; observe stale-context symptoms (already-fixed advice, references to removed code).</li>
+    <li>Fresh session with summary injected and the 3 changed files named → consistent advice.</li>
+    <li>Compare the two sessions' advice quality.</li>
+  </ol>
+
+  <h3 id="t1-7-s9">Key takeaways</h3>
+  <div class="takeaway">
+    <ul>
+      <li>Resume for continuation, fork for divergence, fresh + summary for stale context.</li>
+      <li>Stale tool results → contradictory advice.</li>
+      <li>Re-read only what changed; summary keeps the rest.</li>
+      <li>Fork never cures staleness.</li>
+    </ul>
+  </div>
+
+  <h3 id="t1-7-s10">Revision pointers</h3>
+  <div class="pointers">
+    <ul>
+      <li><strong>No changes overnight</strong> → --resume</li>
+      <li><strong>Core files changed</strong> → fresh start + summary</li>
+      <li><strong>Two strategies to compare</strong> → fork_session</li>
+      <li><strong>Contradictory advice after resume</strong> → stale context</li>
+      <li><strong>3 of 50 files changed</strong> → targeted re-analysis</li>
+      <li><strong>Cluttered long session</strong> → fresh start</li>
+      <li><strong>-c</strong> → latest session in this directory</li>
+    </ul>
+  </div>
+</section>
+        <section class="chapter" id="dq1"><p>Answer and submit questions one at a time to see the explanation, or grade the full set when you are ready.</p><div class="tag">Domain 1 · 20 questions</div><h2>Domain 1 Questions — Agentic Architecture &amp; Orchestration</h2>
+<form id="d1-form"></form><p class="score" id="d1-progress"></p><button type="button" id="d1-grade">Grade all answers</button><button type="button" class="alt" id="d1-reset">Reset</button><p id="d1-score" class="score"></p><div id="d1-breakdown"></div></section>
+        <div class="pager"><a href="index.html">← Portal home</a><a href="domain-2.html">Next domain →</a></div>
+      </article>
+    </div>
+  </main>
+  <footer class="portal-footer"><a href="quick-revision.html">Quick revision</a> · <a href="index.html">Study library</a></footer>
+  <script src="domain-index.js"></script>
+</body>
+</html>

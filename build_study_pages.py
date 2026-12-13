@@ -118,6 +118,17 @@ def get_test_settings(source):
     return {"timeLimitMinutes": int(match.group(1)), "passTarget": int(match.group(2))}
 
 
+def get_mini_quiz_data():
+    source = (ROOT / "quizzes.html").read_text(encoding="utf-8")
+    for line in source.splitlines():
+        marker = "const QUIZZES="
+        if marker in line:
+            start = line.index(marker) + len(marker)
+            quizzes, _ = json.JSONDecoder().raw_decode(line, start)
+            return quizzes
+    raise ValueError("Could not locate the mini-quiz data in quizzes.html")
+
+
 def make_domain_page(number, title, description, lessons, overview, practice):
     task_links = "\n".join(
         f'<a href="#{task_id}" aria-label="{html.escape(task_title, quote=True)}">{number}.{i}</a>'
@@ -155,6 +166,7 @@ def make_domain_page(number, title, description, lessons, overview, practice):
     <nav class="dtabs" aria-label="Study navigation">
       <a href="index.html">All domains</a>
       <a href="quick-revision.html">Quick revision</a>
+      <a href="quizzes.html">Quizzes</a>
       <a href="practice-test.html">Mock exam</a>
     </nav>
   </div>
@@ -212,6 +224,7 @@ def make_practice_test_page(test_section):
     <nav class="dtabs" aria-label="Study navigation">
       <a href="index.html">All domains</a>
       <a href="quick-revision.html">Quick revision</a>
+      <a href="quizzes.html">Quizzes</a>
       <a href="claude-certified-architect.html#cumq">Cumulative questions</a>
     </nav>
   </div>
@@ -241,6 +254,7 @@ def main():
     source = GUIDE_PATH.read_text(encoding="utf-8")
     question_data = get_question_data(source)
     test_settings = get_test_settings(source)
+    mini_quizzes = get_mini_quiz_data()
     domain_questions = {f"d{number}": question_data[f"d{number}"] for number in range(1, 6)}
     (ROOT / "study-questions.js").write_text(
         "window.STUDY_QUESTIONS = " + json.dumps(domain_questions, ensure_ascii=False, separators=(",", ":")) + ";\n",
@@ -303,7 +317,7 @@ def main():
     <a class="logo display" href="index.html"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i>AI Study Portal</a>
     <nav class="dtabs" aria-label="Study navigation">
       <a href="index.html">All domains</a><a class="on" href="quick-revision.html">Quick revision</a>
-      <a href="claude-certified-architect.html#cumq">Cumulative questions</a><a href="practice-test.html">Mock exam</a>
+      <a href="quizzes.html">Quizzes</a><a href="claude-certified-architect.html#cumq">Cumulative questions</a><a href="practice-test.html">Mock exam</a>
     </nav>
   </div>
   <header class="domain-banner">
@@ -368,6 +382,15 @@ def main():
             f"claude-certified-architect.html#q-cum-{question_number}",
             text,
         )
+    for quiz in mini_quizzes:
+        for question_number, question in enumerate(quiz["qs"], start=1):
+            text = " ".join([question["q"], *question["o"], question["w"]])
+            add_entry(
+                f"CCAR-F mini quiz {quiz['n']} question {question_number}",
+                f"Mini quiz {quiz['n']} · Domain {question['d']}",
+                f"quizzes.html?quiz={quiz['n']}&question={question_number}#v-quiz",
+                text,
+            )
     for question_number, question in enumerate(question_data["pt"], start=1):
         text = " ".join([question["q"], *question["o"], question["e"]])
         add_entry(
